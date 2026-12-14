@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Crossroads</title>
+<meta name="description" content="Crossroads (CR), the young adult community of Pilgrim Community Church in Toronto.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#000000">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Crossroads">
+<link href="https://fonts.googleapis.com/css2?family=Gelasio:ital,wght@0,400;0,600;1,400&family=Nanum+Myeongjo:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  /* CR v4: black field, cream English, grey Korean, gold for Scripture and actions, teal for dates and small labels. One phone column, hairline lists, no cards. */
+  --ink:#000; --lift:#151515; --rule:#3A3A3A; --paper:#F2F2F0; --mute:#ABABA9; --gold:#E0B255; --teal:#4FB0C6;
+  --display:Georgia,"Gelasio","Times New Roman",serif;
+  --body:"Aptos","Segoe UI",system-ui,-apple-system,"Helvetica Neue",Arial,sans-serif;
+  --ko:"Nanum Myeongjo","AppleMyungjo","Batang",serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--ink);color:var(--paper);font:400 1rem/1.5 var(--body);display:flex;justify-content:center;-webkit-text-size-adjust:100%}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;text-align:inherit}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+:root:not([data-lang="ko"]) .ko,:root[data-lang="ko"] .en{display:none}
+.ko{font-family:var(--ko);word-break:keep-all}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+
+<style>
+.app{position:relative;display:flex;flex-direction:column;width:100%;max-width:30rem;height:100%}
+@media (min-width:32rem){.app{border-inline:1px solid var(--rule)}}
+.top{flex:none;display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:calc(.75rem + env(safe-area-inset-top)) 1.25rem .75rem;border-bottom:1px solid var(--rule)}
+.preview{flex:none;margin:0;padding:.375rem 1.25rem;border-bottom:1px solid var(--rule);color:var(--teal);font-size:.75rem}
+.mark{font:400 1.375rem/1 var(--display)}
+.lang{display:flex;gap:.25rem}
+.lang button{color:var(--mute);font-weight:700;font-size:.875rem;line-height:1;padding:.625rem .5rem;border-bottom:2px solid transparent}
+.lang button[aria-pressed="true"]{color:var(--paper);border-bottom-color:var(--gold)}
+#lang-ko{font-family:var(--ko)}
+</style>
+<header class="top">
+  <a class="mark" href="#home">Crossroads</a>
+  <div class="lang" role="group" aria-label="Language">
+    <button type="button" id="lang-en" aria-pressed="true">EN</button>
+    <button type="button" id="lang-ko" aria-pressed="false">한국어</button>
+  </div>
+</header>
+<p class="preview"><span class="en">Preview build. Anything marked Sample is a placeholder.</span><span class="ko">미리보기 버전입니다. 예시 표시가 있는 내용은 실제가 아닙니다.</span></p>
+
+<main id="main">
+
+<style>
+main{flex:1;overflow-y:auto}
+.view{display:none;padding:1.5rem 1.25rem 3rem}
+.view.on{display:block;animation:rise .2s ease-out}
+@keyframes rise{from{opacity:.4;transform:translateY(4px)}to{opacity:1;transform:none}}
+h1{font:400 1.75rem/1.15 var(--display);margin:.125rem 0 0;text-wrap:balance}
+h2{font:400 1.25rem/1.2 var(--display);margin:0}
+h1 .ko,h2 .ko,.title .ko,.t .ko{font-weight:700}
+p{margin:0}
+.when{color:var(--teal);font-size:.8125rem;font-variant-numeric:tabular-nums}
+.lede{color:var(--mute);margin-top:.5rem;max-width:34em}
+.sec{margin-top:2.25rem}
+.sec-h{display:flex;align-items:baseline;justify-content:space-between;gap:1rem;padding-bottom:.5rem;border-bottom:1px solid var(--rule)}
+.go{color:var(--gold);font-size:.875rem;white-space:nowrap}
+.go::after{content:" \203A"}
+.tag{display:inline-block;margin-left:.5rem;padding:0 .375rem;border:1px solid currentColor;border-radius:2px;color:var(--teal);font:700 .6875rem/1.5 var(--body);vertical-align:.2em}
+.note{color:var(--mute);font-size:.8125rem;margin-top:.75rem}
+.frame{display:grid;place-items:center;align-content:center;gap:.5rem;width:100%;aspect-ratio:16/9;margin-top:1rem;background:var(--lift);border:1px solid var(--rule);color:var(--gold)}
+.frame .cap{color:var(--mute);font-size:.8125rem}
+.ref{color:var(--gold);font-size:.9375rem;margin-top:.875rem}
+.title{font:400 1.5rem/1.2 var(--display);margin:.125rem 0 0;text-wrap:balance}
+.q{font:italic 400 1rem/1.4 var(--display);color:var(--mute);margin-top:.375rem}
+.q .ko{font-style:normal}
+.acts{display:flex;flex-wrap:wrap;gap:.75rem;margin-top:1rem}
+.btn{display:inline-block;min-height:2.75rem;padding:.625rem 1rem;border:1px solid var(--gold);border-radius:2px;color:var(--gold);font-weight:700;font-size:.9375rem}
+.btn:active{background:var(--lift)}
+.rows{list-style:none;margin:0;padding:0}
+.rows>li{display:grid;grid-template-columns:3rem 1fr auto;gap:.75rem;align-items:start;padding:.75rem 0;border-bottom:1px solid var(--rule)}
+.d{color:var(--teal);font-size:.8125rem;font-variant-numeric:tabular-nums;padding-top:.15rem}
+.t{font-weight:700;line-height:1.35}
+.s{color:var(--mute);font-size:.875rem}
+.s.g{color:var(--gold)}
+.act{color:var(--gold);font-size:.875rem;font-weight:700;padding:.15rem 0 .15rem .5rem;white-space:nowrap}
+.nav-row{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;padding:.875rem 0;border-bottom:1px solid var(--rule)}
+.nav-row::after{content:"\203A";color:var(--gold)}
+.nav-row .s{display:block;font-weight:400}
+</style>
+
+<!-- HOME -->
+<section class="view on" id="home">
+  <p class="when"><span class="en">Dec 14 to 20, 2026</span><span class="ko">2026년 12월 14일부터 20일</span></p>
+  <h1><span class="en">This week at Crossroads</span><span class="ko">이번 주 Crossroads</span></h1>
+
+  <div class="sec">
+    <div class="sec-h">
+      <h2><span class="en">Last Sunday</span><span class="ko">지난주 예배</span></h2>
+      <a class="go" href="#sunday"><span class="en">Past services</span><span class="ko">지난 예배</span></a>
+    </div>
+    <button type="button" class="frame" data-todo>
+      <svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><circle cx="24" cy="24" r="22.5" fill="none" stroke="currentColor"/><path d="M20 16.5v15l12-7.5z" fill="currentColor"/></svg>
+      <span class="cap"><span class="en">Sunday service, Dec 13</span><span class="ko">12월 13일 주일 예배</span></span>
+    </button>
+    <p class="ref"><span class="en">John 3:22-36</span><span class="ko">요한복음 3:22-36</span></p>
+    <h3 class="title"><span class="en">This Joy of Mine</span><span class="ko">나의 이 기쁨</span></h3>
+    <p class="q"><span class="en">What is my joy tied to?</span><span class="ko">내 기쁨은 무엇에 매여 있습니까?</span></p>
+  </div>
+
+  <div class="sec">
+    <div class="sec-h">
+      <h2><span class="en">Announcements</span><span class="ko">공지</span><span class="tag"><span class="en">Sample</span><span class="ko">예시</span></span></h2>
+      <a class="go" href="#news"><span class="en">All</span><span class="ko">전체</span></a>
+    </div>
+    <ul class="rows">
+      <li><span class="d">12/14</span><span class="t"><span class="en">Year-end prayer night with BLVD</span><span class="ko">BLVD와 함께하는 연말 기도회</span></span></li>
+      <li><span class="d">12/13</span><span class="t"><span class="en">No cell groups during Christmas week</span><span class="ko">성탄 주간에는 셀모임이 없습니다</span></span></li>
+      <li><span class="d">12/10</span><span class="t"><span class="en">Season 1 cell sign-up</span><span class="ko">시즌 1 셀 신청</span></span></li>
+    </ul>
+  </div>
+
+  <style>
+  .songs{list-style:none;margin:0;padding:0;counter-reset:song}
+  .songs>li{counter-increment:song;display:grid;grid-template-columns:1.5rem 1fr auto;gap:.5rem;align-items:baseline;padding:.625rem 0;border-bottom:1px solid var(--rule)}
+  .songs>li::before{content:counter(song);color:var(--teal);font-size:.8125rem;font-variant-numeric:tabular-nums}
+  .key{color:var(--mute);font-size:.8125rem;white-space:nowrap}
+  </style>
+  <div class="sec">
+    <div class="sec-h">
+      <h2><span class="en">This week's praise</span><span class="ko">이번 주 찬양</span><span class="tag"><span class="en">Sample</span><span class="ko">예시</span></span></h2>
+      <a class="go" href="#praise"><span class="en">Past sets</span><span class="ko">지난 찬양</span></a>
+    </div>
+    <ol class="songs">
+      <li><span class="t">O Come, O Come, Emmanuel</span><span class="key">Em</span></li>
+      <li><span class="t">Joy to the World</span><span class="key">D</span></li>
+      <li><span class="t">Goodness of God</span><span class="key">A</span></li>
+      <li><span class="t">King of Kings</span><span class="key">D</span></li>
+    </ol>
+    <p class="note"><span class="en">For Sunday, Dec 20</span><span class="ko">12월 20일 주일 찬양</span></p>
+  </div>
+
+  <div class="sec">
+    <div class="sec-h">
+      <h2><span class="en">This week's cell</span><span class="ko">이번 주 셀모임</span></h2>
+      <a class="go" href="#cell"><span class="en">Past guides</span><span class="ko">지난 나눔지</span></a>
+    </div>
+    <p class="ref"><span class="en">John 3:22-36</span><span class="ko">요한복음 3:22-36</span></p>
+    <h3 class="title"><span class="en">This Joy of Mine</span><span class="ko">나의 이 기쁨</span></h3>
+    <div class="acts"><button type="button" class="btn" data-todo><span class="en">Open the sharing guide</span><span class="ko">나눔지 열기</span></button></div>
+  </div>
+
+  <div class="sec">
+    <a class="nav-row" href="#new-here"><span class="t"><span class="en">New to CR? Start here</span><span class="ko">CR이 처음이신가요? 여기서 시작하세요</span></span></a>
+    <a class="nav-row" href="#discord"><span class="t"><span class="en">Join our Discord</span><span class="ko">Discord 참여하기</span></span></a>
+  </div>
+</section>
+
+<!-- SUNDAY -->
+<style>
+.fill{color:var(--teal);border-bottom:1px dotted var(--teal)}
+</style>
+<section class="view" id="sunday">
+  <h1><span class="en">Sunday worship</span><span class="ko">주일 예배</span></h1>
+  <p class="lede"><span class="en">Every Sunday, <span class="fill">time to add</span>, at <span class="fill">place to add</span>. In English.</span><span class="ko">매주 주일 <span class="fill">시간 입력</span>, <span class="fill">장소 입력</span>. 영어로 예배합니다.</span></p>
+
+  <div class="sec">
+    <div class="sec-h"><h2><span class="en">Last Sunday</span><span class="ko">지난주 예배</span></h2><span class="when">12/13</span></div>
+    <button type="button" class="frame" data-todo>
+      <svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><circle cx="24" cy="24" r="22.5" fill="none" stroke="currentColor"/><path d="M20 16.5v15l12-7.5z" fill="currentColor"/></svg>
+      <span class="cap"><span class="en">The YouTube player sits here in the live app</span><span class="ko">실제 앱에서는 이 자리에 YouTube 영상이 재생됩니다</span></span>
+    </button>
+    <p class="ref"><span class="en">John 3:22-36</span><span class="ko">요한복음 3:22-36</span></p>
+    <h3 class="title"><span class="en">This Joy of Mine</span><span class="ko">나의 이 기쁨</span></h3>
+    <p class="q"><span class="en">What is my joy tied to?</span><span class="ko">내 기쁨은 무엇에 매여 있습니까?</span></p>
+    <div class="acts"><button type="button" class="btn" data-todo><span class="en">Watch on YouTube</span><span class="ko">YouTube에서 보기</span></button></div>
+  </div>
+
+  <div class="sec">
+    <div class="sec-h"><h2><span class="en">Past services</span><span class="ko">지난 예배</span></h2></div>
+    <ul class="rows">
+      <li><span class="d">11/22</span><span><span class="t"><span class="en">Everything But the Cross</span><span class="ko">십자가만 빼고</span></span><br><span class="s g"><span class="en">Matthew 4:1-11</span><span class="ko">마태복음 4:1-11</span></span></span><button type="button" class="act" data-todo><span class="en">Watch</span><span class="ko">보기</span></button></li>
+      <li><span class="d">11/15</span><span><span class="t"><span class="en">Water Before Fire</span><span class="ko">불보다 먼저 물</span></span><br><span class="s g"><span class="en">Matthew 3:1-17</span><span class="ko">마태복음 3:1-17</span></span></span><button type="button" class="act" data-todo><span class="en">Watch</span><span class="ko">보기</span></button></li>
+      <li><span class="d">11/08</span><span><span class="t"><span class="en">Did You Not Know?</span><span class="ko">모르셨습니까?</span></span><br><span class="s g"><span class="en">Luke 2:40-52</span><span class="ko">누가복음 2:40-52</span></span></span><button type="button" class="act" data-todo><span class="en">Watch</span><span class="ko">보기</span></button></li>
+      <li><span class="d">11/01</span><span><span class="t"><span class="en">God Becomes a Baby</span><span class="ko">아기로 오신 하나님</span></span><br><span class="s g"><span class="en">Luke 2:1-20, Matthew 2:1-20</span><span class="ko">누가복음 2:1-20, 마태복음 2:1-20</span></span></span><button type="button" class="act" data-todo><span class="en">Watch</span><span class="ko">보기</span></button></li>
+    </ul>
+    <p class="note"><span class="en">A few recent weeks are shown. Once YouTube is connected, every new service appears here on its own.</span><span class="ko">최근 몇 주만 넣어 두었습니다. YouTube를 연결하면 새 예배 영상이 자동으로 올라옵니다.</span></p>
+  </div>
+</section>
+
+<!-- PRAISE -->
+<style>
+details{border-bottom:1px solid var(--rule)}
+summary{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;padding:.875rem 0;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";color:var(--teal);font-weight:700}
+details[open]>summary::after{content:"-"}
+details .songs{margin-bottom:.75rem}
+details .songs>li:last-child{border-bottom:0}
+details .body{color:var(--mute);font-size:.9375rem;padding:0 0 .875rem}
+</style>
+<section class="view" id="praise">
+  <h1><span class="en">Praise</span><span class="ko">찬양</span></h1>
+  <p class="lede"><span class="en">Listen ahead so Sunday feels familiar.</span><span class="ko">주일 찬양을 미리 들어 보세요.</span></p>
+
+  <div class="sec">
+    <div class="sec-h"><h2><span class="en">This week</span><span class="ko">이번 주</span><span class="tag"><span class="en">Sample</span><span class="ko">예시</span></span></h2><span class="when">12/20</span></div>
+    <ol class="songs">
+      <li><span><span class="t">O Come, O Come, Emmanuel</span> <span class="key">Em</span></span><button type="button" class="act" data-todo><span class="en">Listen</span><span class="ko">듣기</span></button></li>
+      <li><span><span class="t">Joy to the World</span> <span class="key">D</span></span><button type="button" class="act" data-todo><span class="en">Listen</span><span class="ko">듣기</span></button></li>
+      <li><span><span class="t">Goodness of God</span> <span class="key">A</span></span><button type="button" class="act" data-todo><span class="en">Listen</span><span class="ko">듣기</span></button></li>
+      <li><span><span class="t">King of Kings</span> <span class="key">D</span></span><button type="button" class="act" data-todo><span class="en">Listen</span><span class="ko">듣기</span></button></li>
+    </ol>
+  </div>
+
+  <div class="sec">
+    <div class="sec-h"><h2><span class="en">Past sets</span><span class="ko">지난 찬양</span><span class="tag"><span class="en">Sample</span><span class="ko">예시</span></span></h2></div>
+    <details>
+      <summary><span class="t"><span class="en">Sunday, Dec 13</span><span class="ko">12월 13일 주일</span></span></summary>
+      <ol class="songs">
+        <li><span class="t">Great Are You Lord</span><span class="key">G</span></li>
+        <li><span class="t">Build My Life</span><span class="key">G</span></li>
+        <li><span class="t">Living Hope</span><span class="key">C</span></li>
+        <li><span class="t">In Christ Alone</span><span class="key">D</span></li>
+      </ol>
+    </details>
+    <details>
+      <summary><span class="t"><span class="en">Sunday, Dec 6</span><span class="ko">12월 6일 주일</span></span></summary>
+      <ol class="songs">
+        <li><span class="t">Holy Forever</span><span class="key">C</span></li>
+        <li><span class="t">What a Beautiful Name</span><span class="key">D</span></li>
+        <li><span class="t">Cornerstone</span><span class="key">C</span></li>
+        <li><span class="t">How Great Is Our God</span><span class="key">G</span></li>
+      </ol>
+    </details>
+    <details>
+      <summary><span class="t"><span class="en">Sunday, Nov 29</span><span class="ko">11월 29일 주일</span></span></summary>
+      <ol class="songs">
+        <li><span class="t">Firm Foundation (He Won't)</span><span class="key">Bb</span></li>
+        <li><span class="t">Way Maker</span><span class="key">E</span></li>
+        <li><span class="t">O Come to the Altar</span><span class="key">B</span></li>
+        <li><span class="t">10,000 Reasons (Bless the Lord)</span><span class="key">G</span></li>
+      </ol>
+    </details>
+  </div>
+
+  <div class="sec">
+    <div class="sec-h"><h2><span class="en">Song book</span><span class="ko">송북</span></h2></div>
+    <p class="lede"><span class="en">The praise team's current song list.</span><span class="ko">찬양팀이 지금 쓰는 곡 목록입니다.</span></p>
+    <div class="acts"><button type="button" class="btn" data-todo><span class="en">Open the song book</span><span class="ko">송북 열기</span></button></div>
+  </div>
+</section>
+
+<!-- CELL -->
+<section class="view" id="cell">
+  <p class="when"><span class="en">2026 Season 2, seven cells</span><span class="ko">2026 시즌 2, 일곱 셀</span></p>
+  <h1><span class="en">Cell groups</span><span class="ko">셀모임</span></h1>
+
+  <div class="sec">
+    <div class="sec-h"><h2><span class="en">This week</span><span class="ko">이번 주</span></h2><span class="when"><span class="en">Week of 12/14</span><span class="ko">12/14 주간</span></span></div>
+    <p class="ref"><span class="en">John 3:22-36</span><span class="ko">요한복음 3:22-36</span></p>
+    <h3 class="title"><span class="en">This Joy of Mine</span><span class="ko">나의 이 기쁨</span></h3>
+    <p class="lede"><span class="en">The sharing guide follows Sunday's message. English first, Korean below.</span><span class="ko">나눔지는 주일 말씀을 따라갑니다. 영어가 먼저, 한글이 아래에 있습니다.</span></p>
+    <div class="acts"><button type="button" class="btn" data-todo><span class="en">Open the sharing guide</span><span class="ko">나눔지 열기</span></button></div>
+  </div>
+
+  <div class="sec">
+    <div class="sec-h"><h2><span class="en">Past guides</span><span class="ko">지난 나눔지</span></h2></div>
+    <ul class="rows">
+      <li><span class="d">11/22</span><span><span class="t"><span class="en">Everything But the Cross</span><span class="ko">십자가만 빼고</span></span><br><span class="s g"><span class="en">Matthew 4:1-11</span><span class="ko">마태복음 4:1-11</span></span></span><button type="button" class="act" data-todo><span class="en">Open</span><span class="ko">열기</span></button></li>
+      <li><span class="d">11/15</span><span><span class="t"><span class="en">Water Before Fire</span><span class="ko">불보다 먼저 물</span></span><br><span class="s g"><span class="en">Matthew 3:1-17</span><span class="ko">마태복음 3:1-17</span></span></span><button type="button" class="act" data-todo><span class="en">Open</span><span class="ko">열기</span></button></li>
+      <li><span class="d">11/08</span><span><span class="t"><span class="en">Did You Not Know?</span><span class="ko">모르셨습니까?</span></span><br><span class="s g"><span class="en">Luke 2:40-52</span><span class="ko">누가복음 2:40-52</span></span></span><button type="button" class="act" data-todo><span class="en">Open</span><span class="ko">열기</span></button></li>
+      <li><span class="d">11/01</span><span><span class="t"><span class="en">God Becomes a Baby</span><span class="ko">아기로 오신 하나님</span></span><br><span class="s g"><span class="en">Luke 2:1-20, Matthew 2:1-20</span><span class="ko">누가복음 2:1-20, 마태복음 2:1-20</span></span></span><button type="button" class="act" data-todo><span class="en">Open</span><span class="ko">열기</span></button></li>
+      <li><span class="d">09/20</span><span><span class="t"><span class="en">After a Long Time</span><span class="ko">오랜 후에</span></span><br><span class="s g"><span class="en">Malachi 3:13-4:6</span><span class="ko">말라기 3:13-4:6</span></span></span><button type="button" class="act" data-todo><span class="en">Open</span><span class="ko">열기</span></button></li>
+    </ul>
+  </div>
+
+  <div class="sec">
+    <a class="nav-row" href="#new-here"><span class="t"><span class="en">Not in a cell yet?</span><span class="ko">아직 셀이 없으신가요?</span></span></a>
+  </div>
+</section>
+
+<!-- NEWS -->
+<style>
+.back{display:inline-block;color:var(--gold);font-size:.875rem;margin-bottom:.75rem;padding:.25rem 0}
+.back::before{content:"\2039  "}
+summary .d{flex:none;width:3rem}
+summary .t{flex:1}
+details .body{padding-left:3.75rem}
+</style>
+<section class="view" id="news">
+  <a class="back" href="#home"><span class="en">Home</span><span class="ko">홈</span></a>
+  <h1><span class="en">Announcements</span><span class="ko">공지</span><span class="tag"><span class="en">Sample</span><span class="ko">예시</span></span></h1>
+  <p class="lede"><span class="en">Sample posts. Real ones will arrive from the announcements channel on Discord.</span><span class="ko">예시 글입니다. 실제 글은 Discord 공지 채널에서 넘어옵니다.</span></p>
+  <div class="sec">
+    <details open>
+      <summary><span class="d">12/14</span><span class="t"><span class="en">Year-end prayer night with BLVD</span><span class="ko">BLVD와 함께하는 연말 기도회</span></span></summary>
+      <p class="body"><span class="en">Date, time and place go here. Whatever is posted on Discord shows up in this spot within seconds.</span><span class="ko">날짜, 시간, 장소가 여기에 들어갑니다. Discord에 올린 글이 몇 초 안에 이 자리에 나타납니다.</span></p>
+    </details>
+    <details>
+      <summary><span class="d">12/13</span><span class="t"><span class="en">No cell groups during Christmas week</span><span class="ko">성탄 주간에는 셀모임이 없습니다</span></span></summary>
+      <p class="body"><span class="en">Cells meet again in the new year.</span><span class="ko">셀모임은 새해에 다시 모입니다.</span></p>
+    </details>
+    <details>
+      <summary><span class="d">12/10</span><span class="t"><span class="en">Season 1 cell sign-up</span><span class="ko">시즌 1 셀 신청</span></span></summary>
+      <p class="body"><span class="en">The sign-up form link goes here.</span><span class="ko">신청서 링크가 여기에 들어갑니다.</span></p>
+    </details>
+    <details>
+      <summary><span class="d">12/06</span><span class="t"><span class="en">Winter retreat, save the date</span><span class="ko">겨울 수련회, 날짜를 비워 두세요</span></span></summary>
+      <p class="body"><span class="en">Details to follow.</span><span class="ko">자세한 내용은 곧 올라옵니다.</span></p>
+    </details>
+  </div>
+</section>
+
+<!-- MORE -->
+<section class="view" id="more">
+  <h1><span class="en">More</span><span class="ko">더보기</span></h1>
+  <div class="sec">
+    <a class="nav-row" href="#about"><span class="t"><span class="en">About Crossroads</span><span class="ko">Crossroads 소개</span><span class="s"><span class="en">Who we are and when we meet</span><span class="ko">우리는 누구이고 언제 모이는지</span></span></span></a>
+    <a class="nav-row" href="#discord"><span class="t"><span class="en">Our Discord</span><span class="ko">Discord 안내</span><span class="s"><span class="en">Where CR talks during the week</span><span class="ko">주중에 CR이 이야기 나누는 곳</span></span></span></a>
+    <a class="nav-row" href="#news"><span class="t"><span class="en">Announcements</span><span class="ko">공지</span><span class="s"><span class="en">This week's bulletin</span><span class="ko">이번 주 주보</span></span></span></a>
+    <a class="nav-row" href="#new-here"><span class="t"><span class="en">New here?</span><span class="ko">처음 오셨나요?</span><span class="s"><span class="en">Your first few weeks</span><span class="ko">처음 몇 주 안내</span></span></span></a>
+    <a class="nav-row" href="#calendar"><span class="t"><span class="en">Calendar</span><span class="ko">일정</span><span class="s"><span class="en">What is coming up</span><span class="ko">다가오는 일정</span></span></span></a>
+    <a class="nav-row" href="#meet"><span class="t"><span class="en">Meet with Pastor Alex</span><span class="ko">목사님과 만나기</span><span class="s"><span class="en">Book a Saturday hour</span><span class="ko">토요일 한 시간 예약</span></span></span></a>
+    <a class="nav-row" href="#serve"><span class="t"><span class="en">Serve on a team</span><span class="ko">팀에서 섬기기</span><span class="s"><span class="en">Five teams</span><span class="ko">다섯 팀</span></span></span></a>
+    <a class="nav-row" href="#install"><span class="t"><span class="en">Install and notifications</span><span class="ko">설치와 알림</span><span class="s"><span class="en">Add CR to your Home Screen</span><span class="ko">홈 화면에 CR 추가하기</span></span></span></a>
+  </div>
+</section>
+
+<!-- ABOUT -->
+<style>
+.prose{margin-top:1rem;max-width:34em}
+.prose p+p{margin-top:.75rem}
+.dash{list-style:none;margin:.75rem 0 0;padding:0}
+.dash>li{position:relative;padding:.5rem 0 .5rem 1.125rem}
+.dash>li::before{content:"-";position:absolute;left:0;color:var(--teal);font-weight:700}
+.dash .s{display:block}
+</style>
+<section class="view" id="about">
+  <a class="back" href="#more"><span class="en">More</span><span class="ko">더보기</span></a>
+  <h1><span class="en">About Crossroads</span><span class="ko">Crossroads 소개</span></h1>
+  <div class="prose">
+    <p class="en">Crossroads (CR) is the young adult community of Pilgrim Community Church in Toronto. Most of us are 1.5 and second generation Korean Canadians. We worship in English, open Scripture together, and share life in cell groups.</p>
+    <p class="ko">Crossroads(CR)는 토론토 필그림 교회의 청년 공동체입니다. 1.5세와 2세 한인 청년들이 주로 모이며, 영어로 예배하고 함께 말씀을 펴고 셀모임에서 삶을 나눕니다.</p>
+  </div>
+  <div class="sec">
+    <div class="sec-h"><h2><span class="en">A week at CR</span><span class="ko">CR의 한 주</span></h2></div>
+    <ul class="dash">
+      <li><span class="t"><span class="en">Sunday worship</span><span class="ko">주일 예배</span></span><span class="s"><span class="en"><span class="fill">time to add</span>, <span class="fill">place to add</span></span><span class="ko"><span class="fill">시간 입력</span>, <span class="fill">장소 입력</span></span></span></li>
+      <li><span class="t"><span class="en">Cell groups</span><span class="ko">셀모임</span></span><span class="s"><span class="en">Seven cells this season. We share around Sunday's message.</span><span class="ko">이번 시즌은 일곱 셀입니다. 주일 말씀을 중심으로 나눕니다.</span></span></li>
+      <li><span class="t">Discord</span><span class="s"><span class="en">News, prayer and everyday talk through the week.</span><span class="ko">주중의 소식, 기도, 일상 이야기.</span></span></li>
+    </ul>
+  </div>
+  <div class="sec">
+    <div class="sec-h"><h2><span class="en">Find us</span><span class="ko">오시는 길</span></h2></div>
+    <ul class="dash">
+      <li><span class="t">Pilgrim Community Church</span><span class="s"><span class="fill"><span class="en">address to add</span><span class="ko">주소 입력</span></span></span></li>
+      <li><span class="t"><span class="en">Pastor</span><span class="ko">담당 목사</span></span><span class="s"><span class="en">Rev. Alex Oh</span><span class="ko">오은석 목사</span></span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- DISCORD -->
+<style>
+.ch{font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-weight:400;font-size:.9375rem;color:var(--paper)}
+.live{color:var(--gold)}
+</style>
+<section class="view" id="discord">
+  <a class="back" href="#more"><span class="en">More</span><span class="ko">더보기</span></a>
+  <h1><span class="en">Our Discord</span><span class="ko">Discord 안내</span></h1>
+  <p class="lede"><span class="en">Discord is where CR talks during the week. This app shows the parts worth keeping.</span><span class="ko">Discord는 CR이 주중에 이야기 나누는 곳입니다. 이 앱은 그중 남겨 둘 내용을 보여 줍니다.</span></p>
+  <div class="acts"><button type="button" class="btn" data-todo><span class="en">Join the CR Discord</span><span class="ko">CR Discord 참여하기</span></button></div>
+  <div class="sec">
+    <div class="sec-h"><h2><span class="en">Channel guide</span><span class="ko">채널 안내</span><span class="tag"><span class="en">Sample</span><span class="ko">예시</span></span></h2></div>
+    <ul class="dash">
+      <li><span class="ch">#announcements</span><span class="s"><span class="en">Official news. <span class="live">Shows in this app.</span></span><span class="ko">공식 소식. <span class="live">앱에 표시됩니다.</span></span></span></li>
+      <li><span class="ch">#sunday</span><span class="s"><span class="en">Service links. <span class="live">Shows in this app.</span></span><span class="ko">예배 링크. <span class="live">앱에 표시됩니다.</span></span></span></li>
+      <li><span class="ch">#praise</span><span class="s"><span class="en">This week's set list. <span class="live">Shows in this app.</span></span><span class="ko">이번 주 찬양 목록. <span class="live">앱에 표시됩니다.</span></span></span></li>
+      <li><span class="ch">#cell</span><span class="s"><span class="en">Weekly sharing guides. <span class="live">Shows in this app.</span></span><span class="ko">매주 나눔지. <span class="live">앱에 표시됩니다.</span></span></span></li>
+      <li><span class="ch">#prayer</span><span class="s"><span class="en">Prayer requests. Stays on Discord.</span><span class="ko">기도 제목. Discord에만 남습니다.</span></span></li>
+      <li><span class="ch">#hangout</span><span class="s"><span class="en">Everything else. Stays on Discord.</span><span class="ko">그 밖의 이야기. Discord에만 남습니다.</span></span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- NEW HERE -->
+<style>
+.steps{list-style:none;margin:.75rem 0 0;padding:0;counter-reset:step}
+.steps>li{counter-increment:step;display:grid;grid-template-columns:1.5rem 1fr;gap:.5rem;padding:.75rem 0;border-bottom:1px solid var(--rule)}
+.steps>li::before{content:counter(step);color:var(--teal);font-size:.8125rem;font-variant-numeric:tabular-nums;padding-top:.15rem}
+.steps .s{display:block}
+</style>
+<section class="view" id="new-here">
+  <a class="back" href="#more"><span class="en">More</span><span class="ko">더보기</span></a>
+  <h1><span class="en">New here?</span><span class="ko">처음 오셨나요?</span></h1>
+  <p class="lede"><span class="en">Welcome. There is no rush. Here is how your first weeks usually go.</span><span class="ko">환영합니다. 서두르지 않으셔도 됩니다. 처음 몇 주는 보통 이렇게 흘러갑니다.</span></p>
+  <ol class="steps">
+    <li><span><span class="t"><span class="en">Look around</span><span class="ko">둘러보기</span></span><span class="s"><span class="en">For your first week or two, just come. You are welcome to visit a cell group too.</span><span class="ko">처음 한두 주는 편하게 오세요. 셀모임에도 함께하실 수 있습니다.</span></span></span></li>
+    <li><span><span class="t"><span class="en">Newcomer program</span><span class="ko">새가족 프로그램</span></span><span class="s"><span class="en">Two weeks to hear who we are and ask anything.</span><span class="ko">2주 동안 CR을 소개받고 무엇이든 물어보는 시간입니다.</span></span></span></li>
+    <li><span><span class="t"><span class="en">Join a cell</span><span class="ko">셀 배정</span></span><span class="s"><span class="en">Our fellowship team suggests a cell that fits you.</span><span class="ko">펠로십 팀이 잘 맞는 셀을 제안해 드립니다.</span></span></span></li>
+    <li><span><span class="t"><span class="en">Meet the pastor</span><span class="ko">목사님과 만남</span></span><span class="s"><span class="en">Once you have settled in, a one on one conversation.</span><span class="ko">적응하신 뒤에 일대일로 이야기 나눕니다.</span></span></span></li>
+  </ol>
+  <div class="acts"><button type="button" class="btn" data-todo><span class="en">Say hello</span><span class="ko">인사 남기기</span></button></div>
+</section>
+
+<!-- CALENDAR -->
+<section class="view" id="calendar">
+  <a class="back" href="#more"><span class="en">More</span><span class="ko">더보기</span></a>
+  <h1><span class="en">Calendar</span><span class="ko">일정</span><span class="tag"><span class="en">Sample</span><span class="ko">예시</span></span></h1>
+  <div class="sec">
+    <ul class="rows">
+      <li><span class="d">12/20</span><span><span class="t"><span class="en">Sunday worship</span><span class="ko">주일 예배</span></span><br><span class="s"><span class="en">Sunday</span><span class="ko">주일</span></span></span></li>
+      <li><span class="d">12/27</span><span><span class="t"><span class="en">Last Sunday of the year</span><span class="ko">올해 마지막 주일</span></span><br><span class="s"><span class="en">Sunday</span><span class="ko">주일</span></span></span></li>
+      <li><span class="d">12/31</span><span><span class="t"><span class="en">Year-end prayer night with BLVD</span><span class="ko">BLVD와 함께하는 연말 기도회</span></span><br><span class="s"><span class="en">Thursday</span><span class="ko">목요일</span></span></span></li>
+      <li><span class="d">01/03</span><span><span class="t"><span class="en">First Sunday of 2027</span><span class="ko">2027년 첫 주일</span></span><br><span class="s"><span class="en">Sunday</span><span class="ko">주일</span></span></span></li>
+    </ul>
+    <p class="note"><span class="en">Sample dates. The real list can come from a Discord channel or a Google Calendar.</span><span class="ko">예시 날짜입니다. 실제 일정은 Discord 채널이나 Google 캘린더에서 가져올 수 있습니다.</span></p>
+  </div>
+</section>
+
+<!-- MEET -->
+<section class="view" id="meet">
+  <a class="back" href="#more"><span class="en">More</span><span class="ko">더보기</span></a>
+  <h1><span class="en">Meet with Pastor Alex</span><span class="ko">목사님과 만나기</span></h1>
+  <p class="lede"><span class="en">Saturdays are open for you. Coffee, a walk, a hard question, or nothing in particular.</span><span class="ko">토요일은 여러분을 위해 비워 둡니다. 커피, 산책, 어려운 질문, 혹은 그냥 만남도 좋습니다.</span></p>
+  <div class="sec">
+    <ul class="rows">
+      <li><span class="d">10-18</span><span><span class="t"><span class="en">10 am to 6 pm</span><span class="ko">오전 10시부터 오후 6시</span></span><br><span class="s"><span class="en">Anywhere, anything</span><span class="ko">장소와 활동 제한 없음</span></span></span></li>
+      <li><span class="d">20-22</span><span><span class="t"><span class="en">8 pm to 10 pm</span><span class="ko">저녁 8시부터 10시</span></span><br><span class="s"><span class="en">At church</span><span class="ko">교회에서</span></span></span></li>
+    </ul>
+    <p class="note"><span class="en">One hour per booking.</span><span class="ko">예약 단위는 1시간입니다.</span></p>
+    <div class="acts"><button type="button" class="btn" data-todo><span class="en">Book a Saturday</span><span class="ko">토요일 예약하기</span></button></div>
+  </div>
+</section>
+
+<!-- SERVE -->
+<section class="view" id="serve">
+  <a class="back" href="#more"><span class="en">More</span><span class="ko">더보기</span></a>
+  <h1><span class="en">Serve on a team</span><span class="ko">팀에서 섬기기</span></h1>
+  <p class="lede"><span class="en">Five teams keep CR running. Team terms are one year.</span><span class="ko">다섯 팀이 CR을 함께 세워 갑니다. 팀 임기는 1년입니다.</span></p>
+  <ul class="dash">
+    <li><span class="t">Admin</span><span class="s"><span class="en">Registration, records and communication.</span><span class="ko">등록, 기록, 소통.</span></span></li>
+    <li><span class="t">Education</span><span class="s"><span class="en">Cell groups, life groups and the newcomer program.</span><span class="ko">셀모임, 라이프그룹, 새가족 프로그램.</span></span></li>
+    <li><span class="t">Fellowship</span><span class="s"><span class="en">Welcoming newcomers and our time together.</span><span class="ko">새가족 환영과 교제.</span></span></li>
+    <li><span class="t">Praise</span><span class="s"><span class="en">Leading Sunday worship.</span><span class="ko">주일 예배 찬양 인도.</span></span></li>
+    <li><span class="t">Media</span><span class="s"><span class="en">Slides, sound and the livestream.</span><span class="ko">슬라이드, 음향, 라이브 방송.</span></span></li>
+  </ul>
+  <div class="acts"><button type="button" class="btn" data-todo><span class="en">I would like to serve</span><span class="ko">섬기고 싶습니다</span></button></div>
+</section>
+
+<!-- INSTALL -->
+<style>
+.sw{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.75rem 0;border-bottom:1px solid var(--rule);cursor:pointer}
+.sw input{position:absolute;opacity:0;width:1px;height:1px}
+.knob{flex:none;order:2;width:2.75rem;height:1.5rem;border:1px solid var(--rule);border-radius:1rem;position:relative;transition:background .15s,border-color .15s}
+.knob::after{content:"";position:absolute;top:2px;left:2px;width:1.125rem;height:1.125rem;border-radius:50%;background:var(--mute);transition:transform .15s,background .15s}
+.sw input:checked+.knob{border-color:var(--gold)}
+.sw input:checked+.knob::after{transform:translateX(1.25rem);background:var(--gold)}
+.sw input:focus-visible+.knob{outline:2px solid var(--gold);outline-offset:2px}
+</style>
+<section class="view" id="install">
+  <a class="back" href="#more"><span class="en">More</span><span class="ko">더보기</span></a>
+  <h1><span class="en">Install and notifications</span><span class="ko">설치와 알림</span></h1>
+  <p class="lede"><span class="en">CR is a website that behaves like an app once it is on your Home Screen.</span><span class="ko">CR은 홈 화면에 추가하면 앱처럼 쓸 수 있는 웹사이트입니다.</span></p>
+
+  <div class="sec">
+    <div class="sec-h"><h2>iPhone</h2></div>
+    <ol class="steps">
+      <li><span class="t"><span class="en">Open this page in Safari</span><span class="ko">Safari에서 이 페이지 열기</span></span></li>
+      <li><span class="t"><span class="en">Tap the Share button</span><span class="ko">공유 버튼 누르기</span></span></li>
+      <li><span class="t"><span class="en">Choose Add to Home Screen</span><span class="ko">홈 화면에 추가 선택</span></span></li>
+    </ol>
+  </div>
+  <div class="sec">
+    <div class="sec-h"><h2>Android</h2></div>
+    <ol class="steps">
+      <li><span class="t"><span class="en">Open this page in Chrome</span><span class="ko">Chrome에서 이 페이지 열기</span></span></li>
+      <li><span class="t"><span class="en">Tap the menu, the three dots</span><span class="ko">점 세 개 메뉴 누르기</span></span></li>
+      <li><span class="t"><span class="en">Choose Add to Home screen</span><span class="ko">홈 화면에 추가 선택</span></span></li>
+    </ol>
+  </div>
+  <div class="sec">
+    <div class="sec-h"><h2><span class="en">Notify me about</span><span class="ko">알림 받을 내용</span><span class="tag"><span class="en">Preview</span><span class="ko">미리보기</span></span></h2></div>
+    <label class="sw" for="n-news"><span class="t"><span class="en">Announcements</span><span class="ko">공지</span></span><input type="checkbox" id="n-news" checked><span class="knob"></span></label>
+    <label class="sw" for="n-sunday"><span class="t"><span class="en">Sunday video is up</span><span class="ko">주일 예배 영상 업로드</span></span><input type="checkbox" id="n-sunday" checked><span class="knob"></span></label>
+    <label class="sw" for="n-praise"><span class="t"><span class="en">This week's praise</span><span class="ko">이번 주 찬양</span></span><input type="checkbox" id="n-praise"><span class="knob"></span></label>
+    <label class="sw" for="n-cell"><span class="t"><span class="en">This week's sharing guide</span><span class="ko">이번 주 나눔지</span></span><input type="checkbox" id="n-cell" checked><span class="knob"></span></label>
+    <p class="note"><span class="en">These switches are a preview and start working when the app goes live. On iPhone, notifications arrive only after CR is on your Home Screen.</span><span class="ko">이 스위치는 미리보기이며 앱이 실제로 열리면 작동합니다. iPhone은 홈 화면에 추가한 뒤에만 알림이 옵니다.</span></p>
+  </div>
+</section>
+
+</main>
+
+<style>
+.toast{position:absolute;left:1.25rem;right:1.25rem;bottom:calc(5rem + env(safe-area-inset-bottom));padding:.75rem 1rem;background:var(--lift);border:1px solid var(--rule);font-size:.875rem;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+.tabs{flex:none;display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid var(--rule);background:var(--ink);padding-bottom:env(safe-area-inset-bottom)}
+.tabs a{display:grid;justify-items:center;gap:.125rem;padding:.5rem 0 .625rem;color:var(--mute);font-size:.6875rem;font-weight:700}
+.tabs a.on{color:var(--gold)}
+.tabs svg{width:1.375rem;height:1.375rem;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+</style>
+<div class="toast" id="toast" role="status" aria-live="polite"><span class="en">This link connects when the app goes live.</span><span class="ko">앱이 실제로 열리면 연결되는 링크입니다.</span></div>
+<nav class="tabs" aria-label="Sections">
+  <a href="#home" class="on" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg><span><span class="en">Home</span><span class="ko">홈</span></span></a>
+  <a href="#sunday"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4.5-2.5z"/></svg><span><span class="en">Sunday</span><span class="ko">주일</span></span></a>
+  <a href="#praise"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg><span><span class="en">Praise</span><span class="ko">찬양</span></span></a>
+  <a href="#cell"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3"/><circle cx="6" cy="16.5" r="3"/><circle cx="18" cy="16.5" r="3"/></svg><span><span class="en">Cell</span><span class="ko">셀</span></span></a>
+  <a href="#more"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span><span class="en">More</span><span class="ko">더보기</span></span></a>
+</nav>
+
+</div>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var main = document.getElementById('main');
+  var views = [].slice.call(document.querySelectorAll('.view'));
+  var names = views.map(function (v) { return v.id; });
+  var tabs = [].slice.call(document.querySelectorAll('.tabs a'));
+  var tabFor = { home: 'home', news: 'home', sunday: 'sunday', praise: 'praise', cell: 'cell' };
+
+  function show() {
+    var h = (location.hash || '').slice(1);
+    if (names.indexOf(h) < 0) h = 'home';
+    views.forEach(function (v) { v.classList.toggle('on', v.id === h); });
+    var tab = '#' + (tabFor[h] || 'more');
+    tabs.forEach(function (a) {
+      var on = a.getAttribute('href') === tab;
+      a.classList.toggle('on', on);
+      if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
+    main.scrollTop = 0;
+  }
+  window.addEventListener('hashchange', show);
+  show();
+
+  // Language: English by default, Korean on request. Remembered per browser.
+  var en = document.getElementById('lang-en'), ko = document.getElementById('lang-ko');
+  function setLang(l, save) {
+    root.setAttribute('data-lang', l);
+    root.lang = l;
+    en.setAttribute('aria-pressed', String(l === 'en'));
+    ko.setAttribute('aria-pressed', String(l === 'ko'));
+    if (save) { try { localStorage.setItem('cr-lang', l); } catch (e) {} }
+  }
+  en.addEventListener('click', function () { setLang('en', true); });
+  ko.addEventListener('click', function () { setLang('ko', true); });
+  try { if (localStorage.getItem('cr-lang') === 'ko') setLang('ko', false); } catch (e) {}
+
+  // Notification choices: a preview only, remembered per browser.
+  var boxes = [].slice.call(document.querySelectorAll('.sw input'));
+  try {
+    var saved = JSON.parse(localStorage.getItem('cr-notify') || 'null');
+    if (saved) boxes.forEach(function (b) { if (b.id in saved) b.checked = !!saved[b.id]; });
+  } catch (e) {}
+  boxes.forEach(function (b) {
+    b.addEventListener('change', function () {
+      var out = {};
+      boxes.forEach(function (x) { out[x.id] = x.checked; });
+      try { localStorage.setItem('cr-notify', JSON.stringify(out)); } catch (e) {}
+    });
+  });
+
+  // Links that are not connected yet say so.
+  var toast = document.getElementById('toast'), timer;
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest ? e.target.closest('[data-todo]') : null;
+    if (!t) return;
+    e.preventDefault();
+    toast.classList.add('on');
+    clearTimeout(timer);
+    timer = setTimeout(function () { toast.classList.remove('on'); }, 2200);
+  });
+})();
+</script>
+</body>
+</html>
