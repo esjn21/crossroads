@@ -1,0 +1,25 @@
+{
+  "byDate": {
+    "2026-12-13": {
+      "title": { "en": "This Joy of Mine", "ko": "나의 이 기쁨" },
+      "ref": { "en": "John 3:22-36", "ko": "요한복음 3:22-36" }
+    },
+    "2026-11-22": {
+      "title": { "en": "Everything But the Cross", "ko": "십자가만 빼고" },
+      "ref": { "en": "Matthew 4:1-11", "ko": "마태복음 4:1-11" }
+    },
+    "2026-11-15": {
+      "title": { "en": "Water Before Fire", "ko": "불보다 먼저 물" },
+      "ref": { "en": "Matthew 3:1-17", "ko": "마태복음 3:1-17" }
+    },
+    "2026-11-08": {
+      "title": { "en": "Did You Not Know?", "ko": "모르셨습니까?" },
+      "ref": { "en": "Luke 2:40-52", "ko": "누가복음 2:40-52" }
+    },
+    "2026-11-01": {
+      "title": { "en": "God Becomes a Baby", "ko": "아기로 오신 하나님" },
+      "ref": { "en": "Luke 2:1-20, Matthew 2:1-20", "ko": "누가복음 2:1-20, 마태복음 2:1-20" }
+    }
+  },
+  "byId": {}
+}

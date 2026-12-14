@@ -22,6 +22,16 @@ const decode = (s) => s
   .replace(/&amp;/g, '&');
 const pick = (xml, re) => (xml.match(re) || [])[1];
 
+// The channel makes a service public late Sunday or early Monday (Toronto time),
+// so the service day is the Sunday on or before the day the video was published.
+const torontoDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', year: 'numeric', month: '2-digit', day: '2-digit' });
+export function serviceSunday(iso) {
+  const [y, m, d] = torontoDay.format(new Date(iso)).split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d));
+  t.setUTCDate(t.getUTCDate() - t.getUTCDay());
+  return t.toISOString().slice(0, 10);
+}
+
 export function parseFeed(xml) {
   return xml.split('<entry>').slice(1).map((e) => {
     const views = pick(e, /<media:statistics[^>]*\bviews="(\d+)"/);
@@ -40,6 +50,7 @@ export function merge(existing, fresh, source) {
   const byId = new Map(existing.map((v) => [v.id, v]));
   for (const v of fresh) byId.set(v.id, { ...byId.get(v.id), ...v, source });
   return [...byId.values()]
+    .map((v) => (v.service ? v : { ...v, service: serviceSunday(v.published) }))
     .sort((a, b) => (a.published < b.published ? 1 : a.published > b.published ? -1 : 0))
     .slice(0, KEEP);
 }

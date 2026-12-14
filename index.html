@@ -105,7 +105,7 @@ p{margin:0}
 
   <div class="sec">
     <div class="sec-h">
-      <h2><span class="en">Last Sunday</span><span class="ko">지난주 예배</span></h2>
+      <h2 id="label-home"><span class="en">Last Sunday</span><span class="ko">지난주 예배</span></h2>
       <a class="go" href="#sunday"><span class="en">Past services</span><span class="ko">지난 예배</span></a>
     </div>
     <div id="latest-home">
@@ -173,13 +173,14 @@ p{margin:0}
 .frame.thumb{background-size:cover;background-position:center}
 iframe.frame{display:block}
 .svc-date{margin-top:.875rem}
+.svc-date+.ref{margin-top:.125rem}
 </style>
 <section class="view" id="sunday">
   <h1><span class="en">Sunday worship</span><span class="ko">주일 예배</span></h1>
   <p class="lede"><span class="en">Every Sunday, <span class="fill">time to add</span>, at <span class="fill">place to add</span>. In English.</span><span class="ko">매주 주일 <span class="fill">시간 입력</span>, <span class="fill">장소 입력</span>. 영어로 예배합니다.</span></p>
 
   <div class="sec">
-    <div class="sec-h"><h2><span class="en">Last Sunday</span><span class="ko">지난주 예배</span></h2><span class="when" id="latest-when">12/13</span></div>
+    <div class="sec-h"><h2 id="label-sunday"><span class="en">Last Sunday</span><span class="ko">지난주 예배</span></h2><span class="when" id="latest-when">12/13</span></div>
     <div id="latest-sunday">
     <button type="button" class="frame" data-todo>
       <svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><circle cx="24" cy="24" r="22.5" fill="none" stroke="currentColor"/><path d="M20 16.5v15l12-7.5z" fill="currentColor"/></svg>
@@ -589,15 +590,12 @@ details .body{padding-left:3.75rem}
   });
 
   // Sunday services. data/services.json is filled from the YouTube channel by a scheduled job
-  // (scripts/sync-youtube.mjs). Until it has entries, the placeholders above stay in place.
-  var RAW = 'https://raw.githubusercontent.com/esjn21/crossroads/main/data/services.json';
+  // (scripts/sync-youtube.mjs). data/sermons.json adds the sermon title and passage for a service date.
+  // Until services.json has entries, the placeholders above stay in place.
+  var RAW = 'https://raw.githubusercontent.com/esjn21/crossroads/main/data/';
   var TZ = 'America/Toronto';
   var PLAY = '<svg viewBox="0 0 48 48" width="44" height="44" aria-hidden="true"><circle cx="24" cy="24" r="22.5" fill="rgba(0,0,0,.45)" stroke="currentColor"/><path d="M20 16.5v15l12-7.5z" fill="currentColor"/></svg>';
 
-  function fmt(iso, loc, opts) {
-    opts.timeZone = TZ;
-    try { return new Intl.DateTimeFormat(loc, opts).format(new Date(iso)); } catch (e) { return ''; }
-  }
   function el(tag, cls, text) {
     var n = document.createElement(tag);
     if (cls) n.className = cls;
@@ -611,34 +609,81 @@ details .body{padding-left:3.75rem}
   }
   function watchUrl(id) { return 'https://www.youtube.com/watch?v=' + id; }
 
+  // Dates are plain calendar days (YYYY-MM-DD), formatted without shifting time zones.
+  function fmtDay(day, loc, opts) {
+    opts.timeZone = 'UTC';
+    try { return new Intl.DateTimeFormat(loc, opts).format(new Date(day + 'T12:00:00Z')); } catch (e) { return day; }
+  }
+  function torontoDay(date) {
+    try {
+      return new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+    } catch (e) { return date.toISOString().slice(0, 10); }
+  }
+  // The channel makes a service public late Sunday or early Monday, so the service day is the
+  // Sunday on or before the day the video was published. The sync job stores the same value.
+  function sundayOf(iso) {
+    var p = torontoDay(new Date(iso)).split('-'), t = new Date(Date.UTC(+p[0], p[1] - 1, +p[2]));
+    t.setUTCDate(t.getUTCDate() - t.getUTCDay());
+    return t.toISOString().slice(0, 10);
+  }
+  function daysBetween(a, b) { return Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 86400000); }
+  function cleanTitle(t) { return String(t).replace(/^Pilgrim Community Church\s*[-|:]\s*/i, ''); }
+
+  // Turns the two data files into the list the screens show, newest service first.
+  function build(data, sermons) {
+    var byDate = (sermons && sermons.byDate) || {}, byId = (sermons && sermons.byId) || {};
+    var items = ((data && data.items) || []).filter(function (it) {
+      return it && /^[\w-]{11}$/.test(it.id) && it.title && it.published && !(byId[it.id] || {}).hidden;
+    });
+    // A stream with no views yet is treated as scheduled or abandoned and left out.
+    var done = items.filter(function (it) { return it.watched !== false; });
+    if (done.length) items = done;
+    var count = {};
+    var list = items.map(function (it) {
+      var o = byId[it.id] || {}, day = o.service || it.service || sundayOf(it.published);
+      count[day] = (count[day] || 0) + 1;
+      return { id: it.id, day: day, pinned: !!o.service, own: o.title ? o : null, raw: cleanTitle(it.title) };
+    });
+    list.forEach(function (v) {
+      // Several videos landing on one Sunday means the day is a guess, so no sermon title is attached.
+      v.unsure = count[v.day] > 1 && !v.pinned;
+      var s = v.own || (v.unsure ? null : byDate[v.day]) || null;
+      v.title = s && s.title ? { en: s.title.en || v.raw, ko: s.title.ko || s.title.en || v.raw } : { en: v.raw, ko: v.raw };
+      v.ref = s && s.ref ? { en: s.ref.en || '', ko: s.ref.ko || s.ref.en || '' } : null;
+    });
+    list.sort(function (a, b) { return a.day < b.day ? 1 : a.day > b.day ? -1 : 0; });
+    return list;
+  }
+
   // A thumbnail that becomes the YouTube player when tapped, so nothing loads from YouTube until asked.
-  function facade(item) {
+  function facade(v) {
     var b = el('button', 'frame thumb');
     b.type = 'button';
-    b.style.backgroundImage = 'url(https://i.ytimg.com/vi/' + item.id + '/hqdefault.jpg)';
-    b.setAttribute('aria-label', 'Play: ' + item.title);
+    b.style.backgroundImage = 'url(https://i.ytimg.com/vi/' + v.id + '/hqdefault.jpg)';
+    b.setAttribute('aria-label', 'Play: ' + v.title.en);
     b.innerHTML = PLAY;
     b.addEventListener('click', function () {
       var f = el('iframe', 'frame');
-      f.src = 'https://www.youtube-nocookie.com/embed/' + item.id + '?autoplay=1&playsinline=1&rel=0';
-      f.title = item.title;
+      f.src = 'https://www.youtube-nocookie.com/embed/' + v.id + '?autoplay=1&playsinline=1&rel=0';
+      f.title = v.title.en;
       f.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
       f.allowFullscreen = true;
       b.replaceWith(f);
     });
     return b;
   }
-  function renderLatest(box, item, withLink) {
+  function renderLatest(box, v, withLink) {
     if (!box) return;
     box.textContent = '';
-    box.appendChild(facade(item));
+    box.appendChild(facade(v));
     box.appendChild(pair(el('p', 'when svc-date'),
-      fmt(item.published, 'en-CA', { weekday: 'long', month: 'short', day: 'numeric' }),
-      fmt(item.published, 'ko-KR', { month: 'long', day: 'numeric', weekday: 'long' })));
-    box.appendChild(el('h3', 'title', item.title));
+      fmtDay(v.day, 'en-US', { weekday: 'long', month: 'short', day: 'numeric' }),
+      fmtDay(v.day, 'ko-KR', { month: 'long', day: 'numeric', weekday: 'long' })));
+    if (v.ref) box.appendChild(pair(el('p', 'ref'), v.ref.en, v.ref.ko));
+    box.appendChild(pair(el('h3', 'title'), v.title.en, v.title.ko));
     if (withLink) {
       var acts = el('div', 'acts'), a = pair(el('a', 'btn'), 'Watch on YouTube', 'YouTube에서 보기');
-      a.href = watchUrl(item.id); a.target = '_blank'; a.rel = 'noopener';
+      a.href = watchUrl(v.id); a.target = '_blank'; a.rel = 'noopener';
       acts.appendChild(a);
       box.appendChild(acts);
     }
@@ -646,29 +691,35 @@ details .body{padding-left:3.75rem}
   function renderPast(list, items) {
     if (!list) return;
     list.textContent = '';
-    items.forEach(function (it) {
+    items.forEach(function (v) {
       var li = el('li'), mid = el('span'), a = pair(el('a', 'act'), 'Watch', '보기');
-      li.appendChild(el('span', 'd', fmt(it.published, 'en-US', { month: '2-digit', day: '2-digit' })));
-      mid.appendChild(el('span', 't', it.title));
+      li.appendChild(el('span', 'd', fmtDay(v.day, 'en-US', { month: '2-digit', day: '2-digit' })));
+      mid.appendChild(pair(el('span', 't'), v.title.en, v.title.ko));
+      if (v.ref) { mid.appendChild(el('br')); mid.appendChild(pair(el('span', 's g'), v.ref.en, v.ref.ko)); }
+      else if (v.unsure) { mid.appendChild(el('br')); mid.appendChild(pair(el('span', 's'), 'Date to confirm', '날짜 확인 필요')); }
       li.appendChild(mid);
-      a.href = watchUrl(it.id); a.target = '_blank'; a.rel = 'noopener';
+      a.href = watchUrl(v.id); a.target = '_blank'; a.rel = 'noopener';
       li.appendChild(a);
       list.appendChild(li);
     });
   }
-  function renderServices(data) {
-    var items = ((data && data.items) || []).filter(function (it) {
-      return it && /^[\w-]{11}$/.test(it.id) && it.title && it.published && !it.hidden;
-    });
-    // A stream with no views yet is treated as scheduled for later and left out until it has been watched.
-    var done = items.filter(function (it) { return it.watched !== false; });
-    if (done.length) items = done;
-    if (!items.length) return;
-    var latest = items[0], when = document.getElementById('latest-when'), note = document.getElementById('past-note');
+  function setLabel(id, recent) {
+    var h = document.getElementById(id);
+    if (!h) return;
+    h.textContent = '';
+    if (recent) pair(h, 'Last Sunday', '지난주 예배'); else pair(h, 'Latest service', '최근 예배');
+  }
+  function renderServices(list) {
+    if (!list.length) return;
+    var latest = list[0], when = document.getElementById('latest-when'), note = document.getElementById('past-note');
+    // "Last Sunday" only when the newest video really is from the past week.
+    var recent = daysBetween(latest.day, torontoDay(new Date())) <= 7;
+    setLabel('label-home', recent);
+    setLabel('label-sunday', recent);
     renderLatest(document.getElementById('latest-home'), latest, false);
     renderLatest(document.getElementById('latest-sunday'), latest, true);
-    if (when) when.textContent = fmt(latest.published, 'en-US', { month: '2-digit', day: '2-digit' });
-    renderPast(document.getElementById('past-services'), items.slice(1));
+    if (when) when.textContent = fmtDay(latest.day, 'en-US', { month: '2-digit', day: '2-digit' });
+    renderPast(document.getElementById('past-services'), list.slice(1));
     if (note) {
       note.textContent = '';
       pair(note, 'From our YouTube channel. New services appear here on their own.', 'YouTube 채널에서 가져옵니다. 새 예배 영상은 자동으로 올라옵니다.');
@@ -684,7 +735,12 @@ details .body{padding-left:3.75rem}
     });
   }
   // The repository copy is the freshest; the copy shipped with the site is the fallback.
-  getJson(RAW, 4000).catch(function () { return getJson('data/services.json', 8000); }).then(renderServices).catch(function () {});
+  function load(name) {
+    return getJson(RAW + name, 4000).catch(function () { return getJson('data/' + name, 8000); });
+  }
+  Promise.all([load('services.json'), load('sermons.json').catch(function () { return null; })])
+    .then(function (r) { renderServices(build(r[0], r[1])); })
+    .catch(function () {});
 })();
 </script>
 </body>
