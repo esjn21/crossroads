@@ -6,8 +6,27 @@
   "compatibility_date": "2026-11-01",
   "workers_dev": true,
   "observability": { "enabled": true },
+
+  // Check Discord once a minute.
+  "triggers": { "crons": ["* * * * *"] },
+
+  // Where the copy of the posts is kept. Cloudflare creates it on the first deploy.
+  "kv_namespaces": [{ "binding": "STORE" }],
+
   "vars": {
     // Sites allowed to read this API from a browser, separated by commas.
-    "ALLOWED_ORIGINS": "https://esjn21.github.io"
+    "ALLOWED_ORIGINS": "https://esjn21.github.io",
+
+    // Discord channels shown in the app.
+    // Left: the section of the app. Right: the channel's name in Discord, without the #.
+    // An empty value means that section is not connected yet.
+    "CHANNELS": {
+      "announcements": "",
+      "sunday": "",
+      "praise": "",
+      "cell": ""
+    }
   }
+
+  // The bot token is NOT kept here. It is a secret named DISCORD_TOKEN, added in the Cloudflare dashboard.
 }
