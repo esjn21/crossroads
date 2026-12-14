@@ -1,0 +1,13 @@
+{
+  // Crossroads API: the small server behind the app.
+  // Cloudflare deploys it from this folder every time the repository changes.
+  "name": "crossroads-api",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "vars": {
+    // Sites allowed to read this API from a browser, separated by commas.
+    "ALLOWED_ORIGINS": "https://esjn21.github.io"
+  }
+}
