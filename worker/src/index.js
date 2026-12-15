@@ -4,7 +4,7 @@
 // recent posts. The app reads that copy from /api/feed. /api/status says what is connected.
 // The bot token never leaves Cloudflare: it is a secret named DISCORD_TOKEN, set in the dashboard.
 
-const BUILD = 14;          // raised with each change, so /api/health shows which version is live
+const BUILD = 15;          // raised with each change, so /api/health shows which version is live
 const DISCORD = 'https://discord.com/api/v10';
 const POSTS_PER_CHANNEL = 30;
 const HOUR = 60 * 60 * 1000;
@@ -31,7 +31,7 @@ const FORUM_TITLE_RULES = {
 // Each post is sent to the model once (and again only if the post is edited). The original always stays.
 const AI_SECTIONS = ['announcements'];
 const AI_MODELS = ['@cf/google/gemma-4-26b-a4b-it', '@cf/zai-org/glm-4.7-flash'];
-const AI_VERSION = 3;      // raise this to have every post tidied again
+const AI_VERSION = 4;      // raise this to have every post tidied again
 const AI_PER_RUN = 2;      // posts sent to the model per minute
 const AI_TRIES = 3;        // after that a post is tried once more every six hours
 // Only the last three months of announcements are shared and tidied, though the newest few always stay.
@@ -296,50 +296,33 @@ async function readForum(env, channel, earlier, refreshAll, titleRule) {
 // ---------- AI tidy-up of announcements ----------
 
 const AI_SYSTEM = `You edit announcements for the app of Crossroads (CR), a church young adult group in Toronto.
-Turn ONE Discord post into clean bulletin items and answer with JSON only.
+Turn ONE Discord post into clean bulletin items.
+
+Answer in exactly this plain form, one block per item, and nothing else. Every line is "name: value" on one line.
+
+ITEM
+title_en: Fall Picnic
+title_ko: 가을 소풍
+summary_en: An afternoon of food and games at the park. Bring a friend.
+summary_ko: 공원에서 음식과 게임을 함께하는 오후입니다. 친구와 함께 오세요.
+when: Oct 3, 2 PM
+where: High Park
+cost: $10
+deadline: Sep 27
+link: Sign-up form | 참가 신청 | https://example.com/form
 
 Rules:
-- One item per separate announcement. A weekly digest with numbered entries becomes one item per entry. A short single message is one item.
+- One ITEM per separate announcement. A weekly digest with numbered entries becomes one ITEM for each numbered entry: never skip an entry, even a short one. A short single message is one ITEM.
 - title_en: 2 to 6 words, a plain noun phrase such as "Christmas Party RSVP". No emoji, no date, no exclamation mark.
-- If the post gives the event or programme its own name (for example "Q&S" or "Saturdays with OhMok"), keep that name in the title.
+- If the post gives the event or programme its own name (for example "Q&S" or "Saturdays with OhMok"), keep that name as the title, in title_ko too.
 - title_ko: the natural Korean for the same title.
 - Keep these names in English everywhere, also inside Korean text: Crossroads, CR, BLVD, Pilgrim, Discord, OhMok, RSVP, Q&S.
 - summary_en: one or two plain sentences with what a member needs to know or do. Do not repeat the title.
 - summary_ko: the same in natural, polite Korean. If the post already says it in Korean, keep its wording.
-- when, where, cost, deadline: copy what the post says, short and in English, for example "Dec 26, 6 PM". Use "" when the post does not say. Never work out a date, year or weekday that is not written in the post.
-- links: each web address in the post that belongs to the item, copied exactly, with a short action label in both languages such as "RSVP form" and "참석 신청". Never invent an address.
+- when, where, cost, deadline: copy what the post says, short and in English, for example "Dec 26, 6 PM". Leave the value empty when the post does not say, like "cost:". Never work out a date, year or weekday that is not written in the post.
+- link: one line for each web address in the post that belongs to the item, as: English label | Korean label | the address copied exactly. Labels are short actions such as "RSVP form" and "참석 신청". No link line when the item has no address. Never invent an address.
 - Leave out greetings, emoji, mentions, phone numbers and e-mail addresses.
-- Use only what the post says. If the post has nothing a member could use, answer {"items": []}.
-
-Answer shape:
-{"items":[{"title_en":"","title_ko":"","summary_en":"","summary_ko":"","when":"","where":"","cost":"","deadline":"","links":[{"label_en":"","label_ko":"","url":""}]}]}`;
-
-const AI_SCHEMA = {
-  type: 'object',
-  properties: {
-    items: {
-      type: 'array',
-      items: {
-        type: 'object',
-        properties: {
-          title_en: { type: 'string' }, title_ko: { type: 'string' },
-          summary_en: { type: 'string' }, summary_ko: { type: 'string' },
-          when: { type: 'string' }, where: { type: 'string' }, cost: { type: 'string' }, deadline: { type: 'string' },
-          links: {
-            type: 'array',
-            items: {
-              type: 'object',
-              properties: { label_en: { type: 'string' }, label_ko: { type: 'string' }, url: { type: 'string' } },
-              required: ['label_en', 'label_ko', 'url'],
-            },
-          },
-        },
-        required: ['title_en', 'title_ko', 'summary_en', 'summary_ko', 'when', 'where', 'cost', 'deadline', 'links'],
-      },
-    },
-  },
-  required: ['items'],
-};
+- Use only what the post says. If the post has nothing a member could use, answer with the single word NONE.`;
 
 // Models answer in a few different envelopes. Pull the text out of whichever one came back.
 function aiText(result) {
@@ -376,6 +359,41 @@ function wholeItems(text) {
   return items.length ? { items } : null;
 }
 
+// Reads the line-by-line answer. Returns the items, [] for NONE, or null when nothing could be read.
+const ITEM_FIELDS = ['title_en', 'title_ko', 'summary_en', 'summary_ko', 'when', 'where', 'cost', 'deadline'];
+export function readItems(text) {
+  const cleaned = String(text || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/```[a-z]*/gi, '');
+  const items = [];
+  let cur = null;
+  for (const raw of cleaned.split('\n')) {
+    const line = raw.trim().replace(/^[-*•]\s+/, '').replace(/^\*\*([a-z_ ]+?)\*\*\s*:/i, '$1:').replace(/^\*\*([a-z_ ]+?):\*\*/i, '$1:');
+    if (/^(#+\s*)?(\*\*)?ITEM\b/i.test(line) || /^-{3,}$/.test(line)) { cur = { links: [] }; items.push(cur); continue; }
+    const m = /^([a-z_]+)\s*:\s*(.*)$/i.exec(line);
+    if (!m) continue;
+    const key = m[1].toLowerCase(), value = m[2].trim();
+    if (key !== 'link' && key !== 'links' && !ITEM_FIELDS.includes(key)) continue;
+    // A second title without an ITEM line before it still starts a new item.
+    if (!cur || (key === 'title_en' && cur.title_en !== undefined)) { cur = { links: [] }; items.push(cur); }
+    if (key === 'link' || key === 'links') {
+      const parts = value.split('|').map((s) => s.trim()).filter(Boolean);
+      const url = parts.find((s) => /^https?:\/\//i.test(s));
+      if (url) { const labels = parts.filter((s) => s !== url); cur.links.push({ label_en: labels[0] || '', label_ko: labels[1] || labels[0] || '', url }); }
+    } else if (cur[key] === undefined) {
+      cur[key] = value;
+    }
+  }
+  const whole = items.filter((item) => item.title_en);
+  if (whole.length) return whole;
+  if (/^\W*NONE\W*$/i.test(cleaned.trim())) return [];
+  // Some models answer in JSON whatever they are told.
+  const parsed = looseJson(cleaned);
+  return parsed && Array.isArray(parsed.items) ? parsed.items : null;
+}
+// How many numbered entries a post has ("1. ...", "**2. ...**"). A tidy answer must not have fewer items.
+export function numberedEntries(text) {
+  return String(text || '').split('\n').filter((line) => /^\s*(\*\*|__)?\d{1,2}[.)]\s+\S/.test(line)).length;
+}
+
 const short = (value, max) => scrub(String(value == null ? '' : value)).replace(/\s+/g, ' ').trim().slice(0, max);
 
 // Keeps only what can be trusted from the model's answer: plain strings of sensible length,
@@ -410,24 +428,30 @@ export function cleanItems(items, post) {
 async function askModel(env, post) {
   const posted = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', dateStyle: 'full' }).format(new Date(post.at));
   const titles = (post.links || []).filter((l) => l.title).map((l) => `- ${l.url} is titled "${l.title}"`).join('\n');
-  const user = `Posted on ${posted} (Toronto).\n${titles ? 'Link titles:\n' + titles + '\n' : ''}\nPOST:\n${post.text}`;
+  const expected = numberedEntries(post.text);
+  const count = expected > 1 ? `The post has ${expected} numbered entries, so answer with ${expected} ITEM blocks.\n` : '';
+  const user = `Posted on ${posted} (Toronto).\n${count}${titles ? 'Link titles:\n' + titles + '\n' : ''}\nPOST:\n${post.text}`;
   const messages = [{ role: 'system', content: AI_SYSTEM }, { role: 'user', content: user }];
   const problems = [];
+  let raw = '';
   for (const model of AI_MODELS) {
-    // First with a strict answer format; if the model refuses that option, once more without it.
-    for (const strict of [true, false]) {
-      try {
-        const request = { messages, max_tokens: 4000, temperature: 0.2 };
-        if (strict) request.response_format = { type: 'json_schema', json_schema: AI_SCHEMA };
-        const parsed = looseJson(aiText(await env.AI.run(model, request)));
-        if (parsed && Array.isArray(parsed.items)) return { model, items: cleanItems(parsed.items, post) };
-        problems.push(`${model.split('/').pop()}${strict ? '' : ' (plain)'}: answer could not be read`);
-      } catch (err) {
-        problems.push(`${model.split('/').pop()}${strict ? '' : ' (plain)'}: ${String((err && err.message) || err).slice(0, 100)}`);
-      }
+    const name = model.split('/').pop();
+    try {
+      const text = aiText(await env.AI.run(model, { messages, max_tokens: 4000, temperature: 0.2 }));
+      raw = raw || text;
+      const items = readItems(text);
+      if (!items) { problems.push(`${name}: answer could not be read`); continue; }
+      const cleaned = cleanItems(items, post);
+      // A digest must come back whole: a missing entry is worse than showing the post as written.
+      if (expected > 1 && cleaned.length < expected) { problems.push(`${name}: read ${cleaned.length} of ${expected} entries`); continue; }
+      return { model, items: cleaned };
+    } catch (err) {
+      problems.push(`${name}: ${String((err && err.message) || err).slice(0, 120)}`);
     }
   }
-  throw new Error(problems.join(' | ').slice(0, 400));
+  const error = new Error(problems.join(' | ').slice(0, 400));
+  error.raw = String(raw).slice(0, 1500);
+  throw error;
 }
 
 // Reads a calendar day out of words such as "Dec 26, 6 PM" or "December 4 to 6". The year is taken
@@ -483,6 +507,14 @@ export function markRepeats(posts) {
   }
 }
 
+// CR's own names stay as written. If the Korean title lost one ("OhMok" turned into something else),
+// the English title is used for both.
+const OWN_NAMES = ['OhMok', 'Q&S', 'Crossroads', 'BLVD', 'Pilgrim'];
+function keepNames(titleEn, titleKo) {
+  const lost = OWN_NAMES.some((name) => titleEn.includes(name) && !String(titleKo).includes(name));
+  return lost || !titleKo ? titleEn : titleKo;
+}
+
 // Attaches the tidied items that are already saved, and lists the posts that still need the model.
 // This part is quick. Asking the model is slow, so it happens at the very end of a run (askPending),
 // after the feed has been saved: a new post shows up at once and its tidy version a minute or two later.
@@ -494,9 +526,10 @@ function attachTidied(posts, saved, report, now) {
     if (!entry || entry.v !== AI_VERSION || entry.e !== (post.edited || '')) entry = { v: AI_VERSION, e: post.edited || '', tries: 0, items: null };
     if (entry.items) {
       post.items = entry.items.map((item) => {
-        const day = dayIn(item.when, post.at);
+        // Something that repeats ("every Saturday") has no single day.
+        const day = /\b(every|each|weekly|daily|monthly)\b/i.test(item.when) ? '' : dayIn(item.when, post.at);
         // "until" is the day after which the item is old news: the event's day, or else its deadline.
-        return { ...item, day, until: day || dayIn(item.deadline, post.at) };
+        return { ...item, title_ko: keepNames(item.title_en, item.title_ko), day, until: day || dayIn(item.deadline, post.at) };
       });
       done++;
       if (entry.model) report.model = entry.model;
@@ -526,9 +559,10 @@ async function askPending(env, work, now) {
       entry.tries++; entry.t = now;
       try {
         const answer = await askModel(env, post);
-        entry.items = answer.items; entry.model = answer.model; delete entry.problem;
+        entry.items = answer.items; entry.model = answer.model; delete entry.problem; delete entry.raw;
       } catch (err) {
         entry.problem = String((err && err.message) || err).slice(0, 400);
+        entry.raw = err && err.raw ? err.raw : '';
       }
       await env.STORE.put('ai', JSON.stringify(work.next));
     }
@@ -907,6 +941,11 @@ export default {
       }, 200, origin);
     }
     if (url.pathname === '/api/notices' || url.pathname.startsWith('/api/push/')) return pushRequest(request, env, url, origin);
+    if (url.pathname === '/api/ai-notes') {
+      const saved = await readJson(env, 'ai', {});
+      const notes = Object.entries(saved).filter(([, e]) => !e.items).map(([id, e]) => ({ id, tries: e.tries, problem: e.problem || '', answer: e.raw || '' }));
+      return json({ version: AI_VERSION, tidied: Object.values(saved).filter((e) => e.items).length, notTidied: notes }, 200, origin);
+    }
     if (url.pathname === '/api/feed') {
       const feed = await env.STORE.get('feed');
       return json(feed || { savedAt: null, sections: {} }, 200, origin);
