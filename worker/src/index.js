@@ -121,14 +121,17 @@ async function resolveChannels(env, wanted) {
   return map;
 }
 
-// Discord writes mentions and custom emoji as codes. Make them readable.
+// Discord writes mentions and custom emoji as codes. Members' names never leave Discord:
+// mentions of people, roles and @everyone are removed, and other codes are made readable.
 export function tidyText(message) {
-  const names = new Map((message.mentions || []).map((u) => [u.id, u.global_name || u.username || 'someone']));
   return String(message.content || '')
-    .replace(/<@!?(\d+)>/g, (_, id) => '@' + (names.get(id) || 'someone'))
-    .replace(/<@&\d+>/g, '@group')
+    .replace(/<@[!&]?\d+>/g, '')
+    .replace(/@(everyone|here)\b/g, '')
     .replace(/<#\d+>/g, '#channel')
     .replace(/<a?:(\w+):\d+>/g, ':$1:')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/ +([,.!?])/g, '$1')
+    .replace(/^[ \t]+$/gm, '')
     .trim();
 }
 
@@ -186,7 +189,11 @@ export async function sync(env) {
       try {
         const messages = await discord(env, `/channels/${channel.id}/messages?limit=${POSTS_PER_CHANNEL}`);
         // 0 is a normal message and 19 is a reply. Joins, pins and other system notes are skipped.
-        sections[section] = messages.filter((m) => m.type === 0 || m.type === 19).map((m) => toPost(m, channel));
+        // A post with nothing left to show (for example, one that only tagged someone) is dropped too.
+        sections[section] = messages
+          .filter((m) => m.type === 0 || m.type === 19)
+          .map((m) => toPost(m, channel))
+          .filter((post) => post.text || post.files.length || post.links.length);
         status.sections[section] = { channel: channel.name, posts: sections[section].length };
       } catch (err) {
         status.sections[section] = { channel: channel.name, error: err.message };

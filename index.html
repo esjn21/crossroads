@@ -121,13 +121,11 @@ p{margin:0}
 
   <div class="sec">
     <div class="sec-h">
-      <h2><span class="en">Announcements</span><span class="ko">공지</span><span class="tag"><span class="en">Sample</span><span class="ko">예시</span></span></h2>
+      <h2><span class="en">Announcements</span><span class="ko">공지</span></h2>
       <a class="go" href="#news"><span class="en">All</span><span class="ko">전체</span></a>
     </div>
-    <ul class="rows">
-      <li><span class="d">12/14</span><span class="t"><span class="en">Year-end prayer night with BLVD</span><span class="ko">BLVD와 함께하는 연말 기도회</span></span></li>
-      <li><span class="d">12/13</span><span class="t"><span class="en">No cell groups during Christmas week</span><span class="ko">성탄 주간에는 셀모임이 없습니다</span></span></li>
-      <li><span class="d">12/10</span><span class="t"><span class="en">Season 1 cell sign-up</span><span class="ko">시즌 1 셀 신청</span></span></li>
+    <ul class="rows" id="home-news">
+      <li><span class="d"></span><span class="s"><span class="en">Loading from Discord</span><span class="ko">Discord에서 불러오는 중</span></span></li>
     </ul>
   </div>
 
@@ -139,16 +137,10 @@ p{margin:0}
   </style>
   <div class="sec">
     <div class="sec-h">
-      <h2><span class="en">This week's praise</span><span class="ko">이번 주 찬양</span><span class="tag"><span class="en">Sample</span><span class="ko">예시</span></span></h2>
+      <h2 id="praise-label-home"><span class="en">This week's praise</span><span class="ko">이번 주 찬양</span></h2>
       <a class="go" href="#praise"><span class="en">Past sets</span><span class="ko">지난 찬양</span></a>
     </div>
-    <ol class="songs">
-      <li><span class="t">O Come, O Come, Emmanuel</span><span class="key">Em</span></li>
-      <li><span class="t">Joy to the World</span><span class="key">D</span></li>
-      <li><span class="t">Goodness of God</span><span class="key">A</span></li>
-      <li><span class="t">King of Kings</span><span class="key">D</span></li>
-    </ol>
-    <p class="note"><span class="en">For Sunday, Dec 20</span><span class="ko">12월 20일 주일 찬양</span></p>
+    <div id="home-praise"><p class="note" data-wait><span class="en">Loading from Discord</span><span class="ko">Discord에서 불러오는 중</span></p></div>
   </div>
 
   <div class="sec">
@@ -156,9 +148,11 @@ p{margin:0}
       <h2><span class="en">This week's cell</span><span class="ko">이번 주 셀모임</span></h2>
       <a class="go" href="#cell"><span class="en">Past guides</span><span class="ko">지난 나눔지</span></a>
     </div>
+    <div id="home-cell">
     <p class="ref"><span class="en">John 3:22-36</span><span class="ko">요한복음 3:22-36</span></p>
     <h3 class="title"><span class="en">This Joy of Mine</span><span class="ko">나의 이 기쁨</span></h3>
     <div class="acts"><button type="button" class="btn" data-todo><span class="en">Open the sharing guide</span><span class="ko">나눔지 열기</span></button></div>
+    </div>
   </div>
 
   <div class="sec">
@@ -174,6 +168,15 @@ p{margin:0}
 iframe.frame{display:block}
 .svc-date{margin-top:.875rem}
 .svc-date+.ref{margin-top:.125rem}
+.post{padding:0 0 1rem}
+.post-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.9375rem;line-height:1.55}
+.post-text a{color:var(--gold);text-decoration:underline;text-underline-offset:2px}
+.post-img{display:block;max-width:100%;height:auto;margin-top:.75rem;border:1px solid var(--rule)}
+.post-links{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.75rem}
+.chip{display:inline-block;padding:.375rem .625rem;border:1px solid var(--rule);border-radius:2px;color:var(--gold);font-size:.8125rem}
+.item .post .songs>li:last-child{border-bottom:0}
+#home-praise .post{padding-bottom:0}
+.rows a.t{display:block}
 </style>
 <section class="view" id="sunday">
   <h1><span class="en">Sunday worship</span><span class="ko">주일 예배</span></h1>
@@ -221,50 +224,13 @@ details .body{color:var(--mute);font-size:.9375rem;padding:0 0 .875rem}
   <p class="lede"><span class="en">Listen ahead so Sunday feels familiar.</span><span class="ko">주일 찬양을 미리 들어 보세요.</span></p>
 
   <div class="sec">
-    <div class="sec-h"><h2><span class="en">This week</span><span class="ko">이번 주</span><span class="tag"><span class="en">Sample</span><span class="ko">예시</span></span></h2><span class="when">12/20</span></div>
-    <ol class="songs">
-      <li><span><span class="t">O Come, O Come, Emmanuel</span> <span class="key">Em</span></span><button type="button" class="act" data-todo><span class="en">Listen</span><span class="ko">듣기</span></button></li>
-      <li><span><span class="t">Joy to the World</span> <span class="key">D</span></span><button type="button" class="act" data-todo><span class="en">Listen</span><span class="ko">듣기</span></button></li>
-      <li><span><span class="t">Goodness of God</span> <span class="key">A</span></span><button type="button" class="act" data-todo><span class="en">Listen</span><span class="ko">듣기</span></button></li>
-      <li><span><span class="t">King of Kings</span> <span class="key">D</span></span><button type="button" class="act" data-todo><span class="en">Listen</span><span class="ko">듣기</span></button></li>
-    </ol>
+    <div class="sec-h"><h2 id="praise-label"><span class="en">Latest set</span><span class="ko">최근 찬양</span></h2><span class="when" id="praise-when"></span></div>
+    <div id="praise-latest"><p class="note" data-wait><span class="en">Loading from Discord</span><span class="ko">Discord에서 불러오는 중</span></p></div>
   </div>
 
   <div class="sec">
-    <div class="sec-h"><h2><span class="en">Past sets</span><span class="ko">지난 찬양</span><span class="tag"><span class="en">Sample</span><span class="ko">예시</span></span></h2></div>
-    <details>
-      <summary><span class="t"><span class="en">Sunday, Dec 13</span><span class="ko">12월 13일 주일</span></span></summary>
-      <ol class="songs">
-        <li><span class="t">Great Are You Lord</span><span class="key">G</span></li>
-        <li><span class="t">Build My Life</span><span class="key">G</span></li>
-        <li><span class="t">Living Hope</span><span class="key">C</span></li>
-        <li><span class="t">In Christ Alone</span><span class="key">D</span></li>
-      </ol>
-    </details>
-    <details>
-      <summary><span class="t"><span class="en">Sunday, Dec 6</span><span class="ko">12월 6일 주일</span></span></summary>
-      <ol class="songs">
-        <li><span class="t">Holy Forever</span><span class="key">C</span></li>
-        <li><span class="t">What a Beautiful Name</span><span class="key">D</span></li>
-        <li><span class="t">Cornerstone</span><span class="key">C</span></li>
-        <li><span class="t">How Great Is Our God</span><span class="key">G</span></li>
-      </ol>
-    </details>
-    <details>
-      <summary><span class="t"><span class="en">Sunday, Nov 29</span><span class="ko">11월 29일 주일</span></span></summary>
-      <ol class="songs">
-        <li><span class="t">Firm Foundation (He Won't)</span><span class="key">Bb</span></li>
-        <li><span class="t">Way Maker</span><span class="key">E</span></li>
-        <li><span class="t">O Come to the Altar</span><span class="key">B</span></li>
-        <li><span class="t">10,000 Reasons (Bless the Lord)</span><span class="key">G</span></li>
-      </ol>
-    </details>
-  </div>
-
-  <div class="sec">
-    <div class="sec-h"><h2><span class="en">Song book</span><span class="ko">송북</span></h2></div>
-    <p class="lede"><span class="en">The praise team's current song list.</span><span class="ko">찬양팀이 지금 쓰는 곡 목록입니다.</span></p>
-    <div class="acts"><button type="button" class="btn" data-todo><span class="en">Open the song book</span><span class="ko">송북 열기</span></button></div>
+    <div class="sec-h"><h2><span class="en">Past sets</span><span class="ko">지난 찬양</span></h2></div>
+    <div id="praise-past"></div>
   </div>
 </section>
 
@@ -275,15 +241,17 @@ details .body{color:var(--mute);font-size:.9375rem;padding:0 0 .875rem}
 
   <div class="sec">
     <div class="sec-h"><h2><span class="en">This week</span><span class="ko">이번 주</span></h2><span class="when"><span class="en">Week of 12/14</span><span class="ko">12/14 주간</span></span></div>
+    <div id="cell-latest">
     <p class="ref"><span class="en">John 3:22-36</span><span class="ko">요한복음 3:22-36</span></p>
     <h3 class="title"><span class="en">This Joy of Mine</span><span class="ko">나의 이 기쁨</span></h3>
     <p class="lede"><span class="en">The sharing guide follows Sunday's message. English first, Korean below.</span><span class="ko">나눔지는 주일 말씀을 따라갑니다. 영어가 먼저, 한글이 아래에 있습니다.</span></p>
     <div class="acts"><button type="button" class="btn" data-todo><span class="en">Open the sharing guide</span><span class="ko">나눔지 열기</span></button></div>
+    </div>
   </div>
 
   <div class="sec">
     <div class="sec-h"><h2><span class="en">Past guides</span><span class="ko">지난 나눔지</span></h2></div>
-    <ul class="rows">
+    <ul class="rows" id="cell-past">
       <li><span class="d">11/22</span><span><span class="t"><span class="en">Everything But the Cross</span><span class="ko">십자가만 빼고</span></span><br><span class="s g"><span class="en">Matthew 4:1-11</span><span class="ko">마태복음 4:1-11</span></span></span><button type="button" class="act" data-todo><span class="en">Open</span><span class="ko">열기</span></button></li>
       <li><span class="d">11/15</span><span><span class="t"><span class="en">Water Before Fire</span><span class="ko">불보다 먼저 물</span></span><br><span class="s g"><span class="en">Matthew 3:1-17</span><span class="ko">마태복음 3:1-17</span></span></span><button type="button" class="act" data-todo><span class="en">Open</span><span class="ko">열기</span></button></li>
       <li><span class="d">11/08</span><span><span class="t"><span class="en">Did You Not Know?</span><span class="ko">모르셨습니까?</span></span><br><span class="s g"><span class="en">Luke 2:40-52</span><span class="ko">누가복음 2:40-52</span></span></span><button type="button" class="act" data-todo><span class="en">Open</span><span class="ko">열기</span></button></li>
@@ -307,26 +275,9 @@ details .body{padding-left:3.75rem}
 </style>
 <section class="view" id="news">
   <a class="back" href="#home"><span class="en">Home</span><span class="ko">홈</span></a>
-  <h1><span class="en">Announcements</span><span class="ko">공지</span><span class="tag"><span class="en">Sample</span><span class="ko">예시</span></span></h1>
-  <p class="lede"><span class="en">Sample posts. Real ones will arrive from the announcements channel on Discord.</span><span class="ko">예시 글입니다. 실제 글은 Discord 공지 채널에서 넘어옵니다.</span></p>
-  <div class="sec">
-    <details open>
-      <summary><span class="d">12/14</span><span class="t"><span class="en">Year-end prayer night with BLVD</span><span class="ko">BLVD와 함께하는 연말 기도회</span></span></summary>
-      <p class="body"><span class="en">Date, time and place go here. Whatever is posted on Discord shows up in this spot within seconds.</span><span class="ko">날짜, 시간, 장소가 여기에 들어갑니다. Discord에 올린 글이 몇 초 안에 이 자리에 나타납니다.</span></p>
-    </details>
-    <details>
-      <summary><span class="d">12/13</span><span class="t"><span class="en">No cell groups during Christmas week</span><span class="ko">성탄 주간에는 셀모임이 없습니다</span></span></summary>
-      <p class="body"><span class="en">Cells meet again in the new year.</span><span class="ko">셀모임은 새해에 다시 모입니다.</span></p>
-    </details>
-    <details>
-      <summary><span class="d">12/10</span><span class="t"><span class="en">Season 1 cell sign-up</span><span class="ko">시즌 1 셀 신청</span></span></summary>
-      <p class="body"><span class="en">The sign-up form link goes here.</span><span class="ko">신청서 링크가 여기에 들어갑니다.</span></p>
-    </details>
-    <details>
-      <summary><span class="d">12/06</span><span class="t"><span class="en">Winter retreat, save the date</span><span class="ko">겨울 수련회, 날짜를 비워 두세요</span></span></summary>
-      <p class="body"><span class="en">Details to follow.</span><span class="ko">자세한 내용은 곧 올라옵니다.</span></p>
-    </details>
-  </div>
+  <h1><span class="en">Announcements</span><span class="ko">공지</span></h1>
+  <p class="lede"><span class="en">From the announcements channel on Discord.</span><span class="ko">Discord 공지 채널의 글입니다.</span></p>
+  <div class="sec" id="news-list"><p class="note" data-wait><span class="en">Loading from Discord</span><span class="ko">Discord에서 불러오는 중</span></p></div>
 </section>
 
 <!-- MORE -->
@@ -388,15 +339,13 @@ details .body{padding-left:3.75rem}
   <p class="lede"><span class="en">Discord is where CR talks during the week. This app shows the parts worth keeping.</span><span class="ko">Discord는 CR이 주중에 이야기 나누는 곳입니다. 이 앱은 그중 남겨 둘 내용을 보여 줍니다.</span></p>
   <div class="acts"><button type="button" class="btn" data-todo><span class="en">Join the CR Discord</span><span class="ko">CR Discord 참여하기</span></button></div>
   <div class="sec">
-    <div class="sec-h"><h2><span class="en">Channel guide</span><span class="ko">채널 안내</span><span class="tag"><span class="en">Sample</span><span class="ko">예시</span></span></h2></div>
+    <div class="sec-h"><h2><span class="en">Channels in this app</span><span class="ko">앱에 연결된 채널</span></h2></div>
     <ul class="dash">
-      <li><span class="ch">#announcements</span><span class="s"><span class="en">Official news. <span class="live">Shows in this app.</span></span><span class="ko">공식 소식. <span class="live">앱에 표시됩니다.</span></span></span></li>
-      <li><span class="ch">#sunday</span><span class="s"><span class="en">Service links. <span class="live">Shows in this app.</span></span><span class="ko">예배 링크. <span class="live">앱에 표시됩니다.</span></span></span></li>
-      <li><span class="ch">#praise</span><span class="s"><span class="en">This week's set list. <span class="live">Shows in this app.</span></span><span class="ko">이번 주 찬양 목록. <span class="live">앱에 표시됩니다.</span></span></span></li>
-      <li><span class="ch">#cell</span><span class="s"><span class="en">Weekly sharing guides. <span class="live">Shows in this app.</span></span><span class="ko">매주 나눔지. <span class="live">앱에 표시됩니다.</span></span></span></li>
-      <li><span class="ch">#prayer</span><span class="s"><span class="en">Prayer requests. Stays on Discord.</span><span class="ko">기도 제목. Discord에만 남습니다.</span></span></li>
-      <li><span class="ch">#hangout</span><span class="s"><span class="en">Everything else. Stays on Discord.</span><span class="ko">그 밖의 이야기. Discord에만 남습니다.</span></span></li>
+      <li><span class="ch">#announcements</span><span class="s"><span class="en">Official news. Shows under Announcements.</span><span class="ko">공식 소식. 앱의 공지에 표시됩니다.</span></span></li>
+      <li><span class="ch">#weekly-praise</span><span class="s"><span class="en">The set list for Sunday. Shows under Praise.</span><span class="ko">주일 찬양 목록. 앱의 찬양에 표시됩니다.</span></span></li>
+      <li><span class="ch">#worship-resources</span><span class="s"><span class="en">Cell group materials. Shows under Cell.</span><span class="ko">셀모임 자료. 앱의 셀에 표시됩니다.</span></span></li>
     </ul>
+    <p class="note"><span class="en">Everything else stays on Discord.</span><span class="ko">그 밖의 채널은 Discord에만 남습니다.</span></p>
   </div>
 </section>
 
@@ -741,6 +690,240 @@ details .body{padding-left:3.75rem}
   Promise.all([load('services.json'), load('sermons.json').catch(function () { return null; })])
     .then(function (r) { renderServices(build(r[0], r[1])); })
     .catch(function () {});
+  // ---------- Discord posts ----------
+  // The Crossroads API (worker/ in this repository) copies recent posts from three Discord channels
+  // once a minute: announcements, weekly-praise and worship-resources. This part shows them.
+  var FEED = 'https://crossroads-api.esjn21.workers.dev/api/feed';
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
+  }
+  function shortUrl(url) {
+    var m = String(url).replace(/&amp;/g, '&').match(/^https?:\/\/(?:www\.)?([^\/?#]+)([^?#]*)/i);
+    if (!m) return url;
+    var path = m[2].length > 18 ? m[2].slice(0, 16) + '…' : m[2];
+    return esc(m[1] + (path === '/' ? '' : path));
+  }
+  // Discord's light formatting: named links, plain links, bold and underline. Everything is escaped first.
+  function rich(text) {
+    var out = esc(text);
+    out = out.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, function (_, label, url) {
+      return '<a href="' + url + '" target="_blank" rel="noopener">' + label + '</a>';
+    });
+    out = out.replace(/(^|[\s(])(https?:\/\/[^\s<]+)/g, function (_, pre, url) {
+      return pre + '<a href="' + url + '" target="_blank" rel="noopener">' + shortUrl(url) + '</a>';
+    });
+    return out.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/__([^_\n]+)__/g, '<u>$1</u>');
+  }
+  function plainLine(line) {
+    return String(line).replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/https?:\/\/\S+/g, '').replace(/[*_~`#>]/g, '').replace(/\s+/g, ' ').trim();
+  }
+  function postDay(post) { return torontoDay(new Date(post.at)); }
+  function mmdd(day) { return fmtDay(day, 'en-US', { month: '2-digit', day: '2-digit' }); }
+
+  // A short heading for a post: its first line, tidied.
+  function titleOf(post) {
+    var lines = post.text.split('\n').filter(function (l) { return plainLine(l); });
+    var first = plainLine(lines[0] || '').replace(/[:\-]\s*$/, '').trim();
+    var whole = first;
+    if (/^week of$/i.test(first)) first = 'Week of ' + fmtDay(postDay(post), 'en-US', { month: 'short', day: 'numeric' });
+    if (!first && post.links[0]) first = post.links[0].title || 'Link';
+    if (!first && post.files[0]) first = post.files[0].name;
+    var cut = first.length > 72;
+    if (cut) first = first.slice(0, 70).replace(/\s+\S*$/, '') + '…';
+    // When the heading used the whole first line and more follows, the body starts at the second line.
+    // A one-line post is all heading, so it has no body to repeat.
+    var rest = (!cut && whole) ? (lines.length > 1 ? post.text.slice(post.text.indexOf(lines[0]) + lines[0].length).replace(/^\s+/, '') : '') : post.text;
+    return { title: first || 'Announcement', body: rest };
+  }
+
+  // One post: its text, pictures, files, and any link that the text does not already show.
+  function postBody(post, text) {
+    var box = el('div', 'post');
+    if (text) { var t = el('div', 'post-text'); t.innerHTML = rich(text); box.appendChild(t); }
+    post.files.forEach(function (f) {
+      if (/^image\//.test(f.type)) {
+        var img = el('img', 'post-img'); img.src = f.url; img.alt = f.name; img.loading = 'lazy';
+        if (f.width && f.height) { img.width = f.width; img.height = f.height; }
+        box.appendChild(img);
+      }
+    });
+    var chips = el('div', 'post-links');
+    post.files.forEach(function (f) {
+      if (/^image\//.test(f.type)) return;
+      var a = el('a', 'chip', f.name); a.href = f.url; a.target = '_blank'; a.rel = 'noopener'; chips.appendChild(a);
+    });
+    post.links.forEach(function (l) {
+      if (!/^https?:\/\//i.test(l.url) || post.text.indexOf(l.url) >= 0) return;
+      var a = el('a', 'chip', l.title || l.site || 'Link'); a.href = l.url; a.target = '_blank'; a.rel = 'noopener'; chips.appendChild(a);
+    });
+    if (chips.childNodes.length) box.appendChild(chips);
+    return box;
+  }
+  function note(box, enText, koText) {
+    box.textContent = '';
+    box.appendChild(pair(el('p', 'note'), enText, koText));
+  }
+  // A list of posts that open on tap, newest first, the first one already open.
+  function postList(box, posts) {
+    box.textContent = '';
+    posts.forEach(function (post, i) {
+      var d = el('details', 'item'), s = el('summary'), parts = titleOf(post);
+      if (i === 0) d.open = true;
+      s.appendChild(el('span', 'd', mmdd(postDay(post))));
+      s.appendChild(el('span', 't', parts.title));
+      d.appendChild(s);
+      d.appendChild(postBody(post, parts.body));
+      box.appendChild(d);
+    });
+  }
+
+  function renderNews(posts) {
+    var home = document.getElementById('home-news'), all = document.getElementById('news-list');
+    if (!posts.length) {
+      if (all) note(all, 'No announcements yet.', '아직 공지가 없습니다.');
+      if (home) { home.textContent = ''; var li0 = el('li'); li0.appendChild(el('span', 'd', '')); li0.appendChild(pair(el('span', 's'), 'No announcements yet.', '아직 공지가 없습니다.')); home.appendChild(li0); }
+      return;
+    }
+    if (home) {
+      home.textContent = '';
+      posts.slice(0, 3).forEach(function (post) {
+        var li = el('li'), a = el('a', 't', titleOf(post).title);
+        a.href = '#news';
+        li.appendChild(el('span', 'd', mmdd(postDay(post))));
+        li.appendChild(a);
+        home.appendChild(li);
+      });
+    }
+    if (all) postList(all, posts);
+  }
+
+  // Reads a set list out of a praise post: the song names (a run of short plain lines) and the playlist link.
+  function parseSet(post) {
+    var groups = [], cur = [];
+    post.text.split('\n').forEach(function (raw) {
+      var line = raw.trim().replace(/^(?:[-*•]|\d+[.)])\s+/, '').replace(/[*_]/g, '').trim();
+      var tail = (line.match(/[^A-Za-z0-9가-힣)'"]*$/) || [''])[0];
+      var song = line && line.length <= 60 && /[A-Za-z가-힣]/.test(line) &&
+        !/https?:\/\/|\]\(/.test(raw) && !/[,!?:.~]/.test(tail) && !/\b(playlist|crossroads|sunday|praise night)\b/i.test(line);
+      if (song) cur.push(line); else { if (cur.length) groups.push(cur); cur = []; }
+    });
+    if (cur.length) groups.push(cur);
+    groups.sort(function (a, b) { return b.length - a.length; });
+    var songs = groups[0] && groups[0].length >= 2 ? groups[0] : [];
+    var link = post.links.filter(function (l) { return /youtu\.?be/i.test(l.url); })[0] || null;
+    var bare = post.text.match(/https?:\/\/[^\s)]*youtu\.?be[^\s)]*/i);
+    var url = link ? link.url : (bare ? bare[0] : null);
+    var name = link && link.title && !/sunday worship/i.test(link.title) ? link.title : '';
+    // A regular set is for the Sunday on or after the day it was posted.
+    var day = postDay(post), p = day.split('-'), t = new Date(Date.UTC(+p[0], p[1] - 1, +p[2]));
+    t.setUTCDate(t.getUTCDate() + ((7 - t.getUTCDay()) % 7));
+    return { songs: songs, url: url, name: name, posted: day, sunday: t.toISOString().slice(0, 10) };
+  }
+  function setHeading(set) {
+    if (set.name) return { en: set.name, ko: set.name };
+    return { en: 'For ' + fmtDay(set.sunday, 'en-US', { weekday: 'long', month: 'short', day: 'numeric' }),
+             ko: fmtDay(set.sunday, 'ko-KR', { month: 'long', day: 'numeric', weekday: 'long' }) + ' 찬양' };
+  }
+  function songList(songs) {
+    var ol = el('ol', 'songs');
+    songs.forEach(function (name) { var li = el('li'); li.appendChild(el('span', 't', name)); ol.appendChild(li); });
+    return ol;
+  }
+  function setBody(post, set, withText) {
+    var box = el('div', 'post');
+    if (set.songs.length) box.appendChild(songList(set.songs));
+    else if (withText && post.text) {
+      // The playlist link gets its own button below, so it is not repeated inside the message.
+      var words = (set.url ? post.text.split(set.url).join('') : post.text).replace(/\[[^\]]*\]\(\s*\)/g, '').trim();
+      if (words) { var t = el('div', 'post-text'); t.innerHTML = rich(words); box.appendChild(t); }
+    }
+    if (set.url) {
+      var acts = el('div', 'acts'), a = pair(el('a', 'btn'), 'Listen on YouTube', 'YouTube에서 듣기');
+      a.href = set.url; a.target = '_blank'; a.rel = 'noopener';
+      acts.appendChild(a); box.appendChild(acts);
+    }
+    return box;
+  }
+  function renderPraise(posts) {
+    var home = document.getElementById('home-praise'), latestBox = document.getElementById('praise-latest'), past = document.getElementById('praise-past');
+    if (!posts.length) {
+      if (home) note(home, 'No set list posted yet.', '아직 올라온 찬양 목록이 없습니다.');
+      if (latestBox) note(latestBox, 'No set list posted yet.', '아직 올라온 찬양 목록이 없습니다.');
+      return;
+    }
+    var latest = posts[0], set = parseSet(latest), head = setHeading(set);
+    // "This week" only while the set is still ahead of us or just past.
+    var current = daysBetween(set.name ? set.posted : set.sunday, torontoDay(new Date())) <= (set.name ? 3 : 0);
+    ['praise-label-home', 'praise-label'].forEach(function (id) {
+      var h = document.getElementById(id);
+      if (!h) return;
+      h.textContent = '';
+      if (current) pair(h, id === 'praise-label' ? 'This week' : "This week's praise", id === 'praise-label' ? '이번 주' : '이번 주 찬양');
+      else pair(h, id === 'praise-label' ? 'Latest set' : 'Latest praise set', '최근 찬양');
+    });
+    var when = document.getElementById('praise-when');
+    if (when) when.textContent = mmdd(set.name ? set.posted : set.sunday);
+    if (home) {
+      home.textContent = '';
+      home.appendChild(pair(el('p', 'when svc-date'), head.en, head.ko));
+      home.appendChild(setBody(latest, set, false));
+    }
+    if (latestBox) {
+      latestBox.textContent = '';
+      latestBox.appendChild(pair(el('p', 'when svc-date'), head.en, head.ko));
+      latestBox.appendChild(setBody(latest, set, true));
+    }
+    if (past) {
+      past.textContent = '';
+      posts.slice(1).forEach(function (post) {
+        var s2 = parseSet(post), h2 = setHeading(s2), d = el('details', 'item'), s = el('summary');
+        s.appendChild(pair(el('span', 't'), h2.en, h2.ko));
+        d.appendChild(s);
+        d.appendChild(setBody(post, s2, true));
+        past.appendChild(d);
+      });
+    }
+  }
+  // Cell materials. Until the channel has posts, the placeholders written into the page stay.
+  function renderCell(posts) {
+    if (!posts.length) return;
+    var latestBox = document.getElementById('cell-latest'), past = document.getElementById('cell-past'), home = document.getElementById('home-cell');
+    var first = titleOf(posts[0]);
+    [latestBox, home].forEach(function (box) {
+      if (!box) return;
+      box.textContent = '';
+      box.appendChild(el('p', 'when svc-date', mmdd(postDay(posts[0]))));
+      box.appendChild(el('h3', 'title', first.title));
+      box.appendChild(postBody(posts[0], box === home ? '' : first.body));
+    });
+    if (past) {
+      var holder = el('div'); postList(holder, posts.slice(1));
+      past.replaceWith(holder); holder.id = 'cell-past';
+      [].forEach.call(holder.querySelectorAll('details'), function (d) { d.open = false; });
+    }
+  }
+
+  var lastFeed = 0;
+  function loadFeed() {
+    lastFeed = Date.now();
+    getJson(FEED, 8000).then(function (feed) {
+      var s = (feed && feed.sections) || {};
+      renderNews(s.announcements || []);
+      renderPraise(s.praise || []);
+      renderCell(s.cell || []);
+    }).catch(function () {
+      ['news-list', 'home-praise', 'praise-latest'].forEach(function (id) {
+        var box = document.getElementById(id);
+        if (box && box.querySelector('[data-wait]')) note(box, 'Could not reach the server. Please try again in a moment.', '서버에 연결하지 못했습니다. 잠시 후 다시 열어 주세요.');
+      });
+    });
+  }
+  loadFeed();
+  // When the app comes back to the front after a while, look for new posts.
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && Date.now() - lastFeed > 60000) loadFeed();
+  });
 })();
 </script>
 </body>
