@@ -4,6 +4,7 @@
 // recent posts. The app reads that copy from /api/feed. /api/status says what is connected.
 // The bot token never leaves Cloudflare: it is a secret named DISCORD_TOKEN, set in the dashboard.
 
+const BUILD = 13;          // raised with each change, so /api/health shows which version is live
 const DISCORD = 'https://discord.com/api/v10';
 const POSTS_PER_CHANNEL = 30;
 const HOUR = 60 * 60 * 1000;
@@ -30,12 +31,29 @@ const FORUM_TITLE_RULES = {
 // Each post is sent to the model once (and again only if the post is edited). The original always stays.
 const AI_SECTIONS = ['announcements'];
 const AI_MODELS = ['@cf/google/gemma-4-26b-a4b-it', '@cf/zai-org/glm-4.7-flash'];
-const AI_VERSION = 1;      // raise this to have every post tidied again
-const AI_PER_RUN = 3;      // posts sent to the model per minute
+const AI_VERSION = 2;      // raise this to have every post tidied again
+const AI_PER_RUN = 2;      // posts sent to the model per minute
 const AI_TRIES = 3;
-// Announcements older than this are left out, though the newest few always stay.
-const NEWS_DAYS = 45;
+// Only the last three months of announcements are shared and tidied, though the newest few always stay.
+const NEWS_DAYS = 92;
 const NEWS_MINIMUM = 5;
+
+// Push notifications. A notification is sent for a new announcement, praise set, cell guide or
+// service video. Phones are only nudged ("something is new"); the app then reads what is new from
+// /api/notices, so nothing has to be encrypted here and no personal data is kept: a subscription
+// is an address handed out by Apple, Google or Mozilla, plus the topics that phone asked for.
+const PUSH_TOPICS = ['news', 'sunday', 'praise', 'cell'];
+const PUSH_PER_RUN = 15;           // phones nudged per minute
+const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^android\.googleapis\.com$/, /(^|\.)push\.apple\.com$/, /(^|\.)push\.services\.mozilla\.com$/, /(^|\.)notify\.windows\.com$/];
+// Nothing is sent between 11 PM and 8 AM Toronto time: what arrives at night goes out at 8 in the morning.
+const QUIET_FROM = 23;
+const QUIET_UNTIL = 8;
+const SETTLE = 75 * 1000;          // a notice is readable everywhere before phones are told about it
+const NOTICE_FRESH = 48 * HOUR;    // only things posted in the last two days are announced
+const NOTICE_KEEP = 7 * 24 * HOUR;
+const NEWS_WAIT = 6 * 60 * 1000;   // how long an announcement waits for its tidied title
+const APP_URL = 'https://esjn21.github.io/crossroads/';
+const SERVICES_URL = 'https://raw.githubusercontent.com/esjn21/crossroads/main/data/services.json';
 
 // ---------- small helpers ----------
 
@@ -283,7 +301,9 @@ Turn ONE Discord post into clean bulletin items and answer with JSON only.
 Rules:
 - One item per separate announcement. A weekly digest with numbered entries becomes one item per entry. A short single message is one item.
 - title_en: 2 to 6 words, a plain noun phrase such as "Christmas Party RSVP". No emoji, no date, no exclamation mark.
+- If the post gives the event or programme its own name (for example "Q&S" or "Saturdays with OhMok"), keep that name in the title.
 - title_ko: the natural Korean for the same title.
+- Keep these names in English everywhere, also inside Korean text: Crossroads, CR, BLVD, Pilgrim, Discord, OhMok, RSVP, Q&S.
 - summary_en: one or two plain sentences with what a member needs to know or do. Do not repeat the title.
 - summary_ko: the same in natural, polite Korean. If the post already says it in Korean, keep its wording.
 - when, where, cost, deadline: copy what the post says, short and in English, for example "Dec 26, 6 PM". Use "" when the post does not say. Never work out a date, year or weekday that is not written in the post.
@@ -393,16 +413,55 @@ async function askModel(env, post) {
   throw new Error(problem);
 }
 
-// Two posts often repeat one announcement (each weekly digest lists the Christmas party again).
-// The newest wording is kept; older repeats are marked so the app can leave them out.
+// Reads a calendar day out of words such as "Dec 26, 6 PM" or "December 4 to 6". The year is taken
+// from the post: the first such day that is not long before the post itself.
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+export function dayIn(text, postAt) {
+  const found = [...String(text || '').matchAll(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:\s*(?:-|–|to)\s*(\d{1,2})(?![\d:]|\s*(?:am|pm)))?/gi)];
+  if (!found.length) return '';
+  const last = found[found.length - 1];
+  const month = MONTHS.indexOf(last[1].toLowerCase());
+  const day = Math.max(Number(last[2]), Number(last[3] || 0));
+  if (day < 1 || day > 31) return '';
+  const posted = new Date(postAt);
+  let year = posted.getUTCFullYear();
+  if (Date.UTC(year, month, day) < posted.getTime() - 60 * 24 * HOUR) year++;
+  return `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+// Several posts often carry one announcement: each weekly digest lists the Christmas party again,
+// and a short reminder follows. One version is shown, the fullest one (the newest when equal);
+// the others are marked as repeats so the app can leave them out.
 const titleKey = (title) => String(title).toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/)
   .map((w) => w.replace(/ies$/, 'y').replace(/s$/, '')).filter((w) => w && !['the', 'a', 'an', 'for', 'of', 'and', 'to', 'with', 'our'].includes(w)).join(' ');
+const PLAIN_WORDS = ['meeting', 'night', 'form', 'rsvp', 'team', 'crossroad', 'cr', 'week', 'weekly', 'sunday', 'service',
+  'new', 'update', 'reminder', 'event', 'sign', 'up', 'signup', 'registration', 'announcement', 'church', 'group'];
+const fullness = (item) => ['when', 'where', 'cost', 'deadline'].filter((k) => item[k]).length * 2 + item.links.length * 2 + (item.summary_en.length > 60 ? 1 : 0);
+function sameTopic(a, b) {
+  if (a.day && b.day && a.day !== b.day) return false;       // two different days are two events
+  if (a.key && a.key === b.key) return true;
+  if (a.urls.some((u) => b.urls.includes(u))) return true;
+  if (a.linkTitles.some((x) => b.linkTitles.includes(x))) return true;
+  return a.words.filter((w) => b.words.includes(w)).length >= 2;
+}
 export function markRepeats(posts) {
-  const seen = new Set();
+  const groups = [];
   for (const post of posts) {
+    const titles = new Map((post.links || []).filter((l) => l.title).map((l) => [l.url, l.title.toLowerCase().trim()]));
     for (const item of post.items || []) {
+      delete item.repeat;
       const key = titleKey(item.title_en);
-      if (key && seen.has(key)) item.repeat = true; else { delete item.repeat; seen.add(key); }
+      const view = {
+        item, key, day: item.day || '',
+        words: key.split(' ').filter((w) => w && !PLAIN_WORDS.includes(w)),
+        urls: item.links.map((l) => l.url),
+        linkTitles: item.links.map((l) => titles.get(l.url)).filter(Boolean),
+        score: fullness(item),
+      };
+      const group = groups.find((g) => g.members.some((m) => sameTopic(m, view)));
+      if (!group) { groups.push({ best: view, members: [view] }); continue; }
+      group.members.push(view);
+      if (view.score > group.best.score) { group.best.item.repeat = true; group.best = view; } else item.repeat = true;
     }
   }
 }
@@ -417,7 +476,7 @@ async function tidyPosts(env, posts, report) {
     if (!entry || entry.v !== AI_VERSION || entry.e !== (post.edited || '')) { entry = { v: AI_VERSION, e: post.edited || '', tries: 0, items: null }; changed = true; }
     if (entry.items === null && entry.tries < AI_TRIES && env.AI) {
       if (asked < AI_PER_RUN) {
-        asked++; entry.tries++; changed = true;
+        asked++; entry.tries++;
         try {
           const answer = await askModel(env, post);
           entry.items = answer.items;
@@ -425,14 +484,27 @@ async function tidyPosts(env, posts, report) {
         } catch (err) {
           report.problem = err.message;
         }
+        // Saved straight away, so a slow run never loses an answer or asks for it twice.
+        await env.STORE.put('ai', JSON.stringify({ ...saved, ...next, [post.id]: entry }));
+        changed = false;
       } else {
         waiting++;
       }
     }
-    if (entry.items) { post.items = entry.items.map((item) => ({ ...item })); done++; if (entry.model) report.model = entry.model; }
+    if (entry.items) {
+      post.items = entry.items.map((item) => {
+        const day = dayIn(item.when, post.at);
+        // "until" is the day after which the item is old news: the event's day, or else its deadline.
+        return { ...item, day, until: day || dayIn(item.deadline, post.at) };
+      });
+      done++;
+      if (entry.model) report.model = entry.model;
+    }
     next[post.id] = entry;
   }
-  if (changed || Object.keys(saved).length !== Object.keys(next).length) await env.STORE.put('ai', JSON.stringify(next));
+  // Entries of posts that have left the list are dropped. (After an answer the save above keeps the
+  // old entries one run longer, which is harmless: the next run drops them.)
+  if (changed || (!asked && Object.keys(saved).length !== Object.keys(next).length)) await env.STORE.put('ai', JSON.stringify(next));
   markRepeats(posts);
   report.tidied = done; report.waiting = waiting;
   if (!env.AI) report.problem = 'AI is not switched on for this server';
@@ -441,6 +513,250 @@ async function tidyPosts(env, posts, report) {
 // Attachment links carry a signature that changes over time. Ignore it when asking "did anything change?".
 function fingerprint(sections) {
   return JSON.stringify(sections, (key, value) => (key === 'url' && typeof value === 'string' ? value.split('?')[0] : value));
+}
+
+// ---------- push notifications ----------
+
+const utf8 = (s) => new TextEncoder().encode(s);
+function b64u(bytes) {
+  let s = '';
+  for (const b of new Uint8Array(bytes)) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+// The key pair that proves to Apple and Google that a push comes from this server. It is made here
+// on first use and kept in this server's own storage, so nobody ever has to copy or paste it.
+async function vapidKeys(env, create) {
+  let keys = await readJson(env, 'vapid', null);
+  if (!keys && create) {
+    const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    keys = {
+      publicKey: b64u(await crypto.subtle.exportKey('raw', pair.publicKey)),
+      privateJwk: await crypto.subtle.exportKey('jwk', pair.privateKey),
+      createdAt: new Date().toISOString(),
+    };
+    await env.STORE.put('vapid', JSON.stringify(keys));
+  }
+  return keys;
+}
+
+// One signed pass per push service, good for twelve hours and reused for every phone on that service.
+async function vapidPass(keys, audience, passes) {
+  if (passes[audience]) return passes[audience];
+  const { key_ops, ext, ...jwk } = keys.privateJwk;
+  const key = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  const head = b64u(utf8(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
+  const body = b64u(utf8(JSON.stringify({ aud: audience, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: APP_URL })));
+  const signature = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, utf8(`${head}.${body}`));
+  return (passes[audience] = `vapid t=${head}.${body}.${b64u(signature)}, k=${keys.publicKey}`);
+}
+
+// Sends one empty push. The phone's copy of the app wakes up and fetches /api/notices.
+async function sendPush(keys, endpoint, passes) {
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { TTL: '86400', Urgency: 'normal', Authorization: await vapidPass(keys, new URL(endpoint).origin, passes) },
+    });
+    const detail = res.ok ? '' : (await res.text().catch(() => '')).slice(0, 200);
+    return { ok: res.ok, status: res.status, detail };
+  } catch (err) {
+    return { ok: false, status: 0, detail: String((err && err.message) || err).slice(0, 200) };
+  }
+}
+
+// Only real push services are accepted, so this server cannot be pointed at other addresses.
+function pushEndpoint(value) {
+  try {
+    const url = new URL(String(value || ''));
+    if (url.protocol !== 'https:' || url.href.length > 2000) return '';
+    return PUSH_HOSTS.some((rule) => rule.test(url.hostname)) ? url.href : '';
+  } catch { return ''; }
+}
+async function subKey(endpoint) {
+  return 'sub:' + b64u(await crypto.subtle.digest('SHA-256', utf8(endpoint))).slice(0, 40);
+}
+const topicLetters = (topics) => topics.map((t) => t[0]).join('');
+
+export function isQuiet(now) {
+  const hour = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', hour: 'numeric', hourCycle: 'h23' }).format(new Date(now)));
+  return hour >= QUIET_FROM || hour < QUIET_UNTIL;
+}
+
+const cut = (text, max) => { const s = String(text || '').replace(/\s+/g, ' ').trim(); return s.length > max ? s.slice(0, max - 1).trimEnd() + '…' : s; };
+// The first line of a post that has words, without Discord's formatting marks and web addresses.
+function firstLine(text) {
+  for (const raw of String(text || '').split('\n')) {
+    const line = raw.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/https?:\/\/\S+/g, '').replace(/[*_~`#>|]/g, '').replace(/\s+/g, ' ').trim();
+    if (/[\p{L}\p{N}]/u.test(line)) return line;
+  }
+  return '';
+}
+
+// What a notification says, in both languages. The app shows the one that matches its language.
+function newsNotice(post) {
+  const items = (post.items || []);
+  if (items.length === 1) {
+    const it = items[0];
+    return { en: { t: it.title_en, b: cut(it.summary_en, 140) }, ko: { t: it.title_ko, b: cut(it.summary_ko, 140) } };
+  }
+  if (items.length > 1) {
+    return {
+      en: { t: 'New announcements', b: cut(items.map((it) => it.title_en).join(', '), 140) },
+      ko: { t: '새 공지', b: cut(items.map((it) => it.title_ko).join(', '), 140) },
+    };
+  }
+  const line = cut(firstLine(post.text), 120);
+  return { en: { t: 'New announcement', b: line || 'Open the app to read it.' }, ko: { t: '새 공지', b: line || '앱에서 확인해 주세요.' } };
+}
+function sundayWords(day) {
+  const d = new Date(`${day}T12:00:00Z`);
+  if (!day || isNaN(d)) return { en: 'This week\'s service is ready to watch.', ko: '이번 주 예배 영상이 올라왔습니다.' };
+  const en = new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC', month: 'long', day: 'numeric' }).format(d);
+  return { en: `The ${en} service is ready to watch.`, ko: `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 예배 영상이 올라왔습니다.` };
+}
+function noticeFor(topic, thing) {
+  if (topic === 'news') return newsNotice(thing);
+  if (topic === 'praise') {
+    const line = cut(firstLine(thing.text), 100);
+    return { en: { t: 'This week\'s praise', b: line || 'The song list is up.' }, ko: { t: '이번 주 찬양', b: line || '찬양 목록이 올라왔습니다.' } };
+  }
+  if (topic === 'cell') {
+    const line = cut(thing.title || firstLine(thing.text), 100);
+    return { en: { t: 'Cell group guide', b: line || 'This week\'s guide is up.' }, ko: { t: '셀모임 자료', b: line || '이번 주 자료가 올라왔습니다.' } };
+  }
+  const words = sundayWords(thing.service);
+  return { en: { t: 'Sunday service video', b: words.en }, ko: { t: '주일 예배 영상', b: words.ko } };
+}
+
+// The service videos come from the app's own repository, where an hourly job lists the channel's streams.
+async function serviceVideos() {
+  const res = await fetch(SERVICES_URL, { headers: { 'User-Agent': 'crossroads-api' } });
+  if (!res.ok) throw new Error(`services list answered ${res.status}`);
+  const data = await res.json();
+  return (data.items || []).filter((v) => v.id && v.watched !== false).map((v) => ({ id: v.id, at: v.published, service: v.service }));
+}
+
+// Runs once a minute, after the posts were read:
+//  1. notices what is new and writes a notice for it,
+//  2. outside the quiet hours, releases the waiting notices,
+//  3. a little later, nudges the phones that asked for those topics, a few each minute.
+export async function pushStep(env, sections, now) {
+  const state = (await readJson(env, 'push', null)) || { seen: {}, notices: [], batch: null, last: null };
+  const before = JSON.stringify(state);
+  await vapidKeys(env, true);
+
+  const lists = { news: sections.announcements, praise: sections.praise, cell: sections.cell };
+  // The video list is looked at every ten minutes (and on the very first run).
+  if (!state.seen.sunday || new Date(now).getUTCMinutes() % 10 === 4) {
+    try { lists.sunday = await serviceVideos(); delete state.problem; } catch (err) { state.problem = err.message; }
+  }
+  for (const topic of PUSH_TOPICS) {
+    const list = lists[topic];
+    if (!Array.isArray(list)) continue;
+    // The first time a topic is seen, everything already there counts as known: no flood of old news.
+    if (!state.seen[topic]) { state.seen[topic] = list.map((x) => x.id).slice(0, 300); continue; }
+    const known = new Set(state.seen[topic]);
+    const fresh = [];
+    for (const thing of list) {
+      if (known.has(thing.id)) continue;
+      const age = now - Date.parse(thing.at);
+      // An announcement waits a few minutes for its tidied title before it is announced.
+      if (topic === 'news' && thing.items === undefined && age < NEWS_WAIT) continue;
+      fresh.push(thing.id);
+      if (!(age < NOTICE_FRESH)) continue;      // old things that merely resurfaced are not announced
+      state.notices.unshift({ id: `${topic}:${thing.id}`, topic, at: new Date(now).toISOString(), released: null, url: `#${topic}`, ...noticeFor(topic, thing) });
+    }
+    if (fresh.length) state.seen[topic] = [...fresh, ...state.seen[topic]].slice(0, 300);
+  }
+  state.notices = state.notices.filter((n) => now - Date.parse(n.at) < NOTICE_KEEP).slice(0, 20);
+
+  if (!state.batch) {
+    const waiting = state.notices.filter((n) => !n.released);
+    if (waiting.length && !isQuiet(now)) {
+      for (const n of waiting) n.released = new Date(now).toISOString();
+      state.batch = { topics: [...new Set(waiting.map((n) => n.topic))], at: now, cursor: '', sent: 0, gone: 0, failed: 0 };
+    }
+  } else if (now - state.batch.at >= SETTLE) {
+    const batch = state.batch;
+    const keys = await vapidKeys(env, false);
+    const listed = await env.STORE.list({ prefix: 'sub:', limit: 1000 });
+    const passes = {};
+    let tried = 0, finished = true;
+    for (const entry of listed.keys) {
+      if (entry.name <= batch.cursor) continue;
+      if (tried >= PUSH_PER_RUN) { finished = false; break; }
+      batch.cursor = entry.name;
+      const meta = entry.metadata || {};
+      if (!batch.topics.some((topic) => String(meta.t || '').includes(topic[0]))) continue;
+      let endpoint = meta.e;
+      if (!endpoint) { const whole = await readJson(env, entry.name, null); endpoint = whole && whole.endpoint; }
+      if (!endpoint) continue;
+      tried++;
+      const result = await sendPush(keys, endpoint, passes);
+      if (result.ok) batch.sent++;
+      else if (result.status === 404 || result.status === 410) { batch.gone++; await env.STORE.delete(entry.name); }   // the phone unsubscribed
+      else { batch.failed++; batch.problem = `${result.status} ${result.detail}`.trim(); }
+    }
+    if (finished) {
+      state.last = { at: new Date(now).toISOString(), topics: batch.topics, sent: batch.sent, gone: batch.gone, failed: batch.failed, ...(batch.problem ? { problem: batch.problem } : {}) };
+      state.batch = null;
+    }
+  }
+  if (JSON.stringify(state) !== before) await env.STORE.put('push', JSON.stringify(state));
+  return state;
+}
+
+async function readBody(request) {
+  const text = await request.text();
+  if (text.length > 6000) return null;
+  try { const body = JSON.parse(text); return body && typeof body === 'object' ? body : null; } catch { return null; }
+}
+
+// Requests from the app about notifications.
+async function pushRequest(request, env, url, origin) {
+  if (url.pathname === '/api/notices') {
+    const state = (await readJson(env, 'push', null)) || { notices: [] };
+    const notices = (state.notices || []).filter((n) => n.released).map(({ id, topic, released, url: link, en, ko }) => ({ id, topic, at: released, url: link, en, ko }));
+    return json({ notices }, 200, origin);
+  }
+  if (url.pathname === '/api/push/key') {
+    const keys = await vapidKeys(env, false);
+    return keys ? json({ key: keys.publicKey }, 200, origin) : json({ ok: false, error: 'Notifications are not ready yet' }, 503, origin);
+  }
+  if (request.method !== 'POST') return json({ ok: false, error: 'Use POST' }, 405, origin);
+  // Changes are accepted from the app's own pages only.
+  if (!origin) return json({ ok: false, error: 'Not allowed from this site' }, 403, origin);
+  const body = await readBody(request);
+  const endpoint = pushEndpoint(body && body.endpoint);
+  if (!endpoint) return json({ ok: false, error: 'Not a push address' }, 400, origin);
+  const key = await subKey(endpoint);
+
+  if (url.pathname === '/api/push/subscribe') {
+    const topics = PUSH_TOPICS.filter((t) => Array.isArray(body.topics) && body.topics.includes(t));
+    const lang = body.lang === 'ko' ? 'ko' : 'en';
+    const now = Date.now();
+    const had = await readJson(env, key, null);
+    // Nothing is rewritten when nothing changed in the last week.
+    if (!had || had.lang !== lang || topicLetters(had.topics || []) !== topicLetters(topics) || now - Date.parse(had.at) > 7 * 24 * HOUR) {
+      const meta = { t: topicLetters(topics) };
+      if (endpoint.length <= 800) meta.e = endpoint;
+      await env.STORE.put(key, JSON.stringify({ endpoint, topics, lang, at: new Date(now).toISOString(), since: (had && had.since) || new Date(now).toISOString() }), { metadata: meta });
+    }
+    return json({ ok: true, topics }, 200, origin);
+  }
+  if (url.pathname === '/api/push/unsubscribe') {
+    await env.STORE.delete(key);
+    return json({ ok: true }, 200, origin);
+  }
+  if (url.pathname === '/api/push/test') {
+    if (!(await readJson(env, key, null))) return json({ ok: false, error: 'This phone is not subscribed yet' }, 404, origin);
+    const keys = await vapidKeys(env, false);
+    if (!keys) return json({ ok: false, error: 'Notifications are not ready yet' }, 503, origin);
+    const result = await sendPush(keys, endpoint, {});
+    return json({ ok: result.ok, status: result.status, detail: result.detail }, 200, origin);
+  }
+  return json({ ok: false, error: 'Not found' }, 404, origin);
 }
 
 // ---------- the every-minute job ----------
@@ -508,6 +824,8 @@ export async function sync(env) {
       await env.STORE.put('feed', JSON.stringify({ savedAt: new Date(now).toISOString(), sections }));
     }
     status.ok = !failed;
+    // Notifications never get in the way of the feed: a problem here is only noted.
+    try { await pushStep(env, sections, now); } catch (err) { status.push = `problem: ${String((err && err.message) || err).slice(0, 160)}`; }
   } catch (err) {
     status.error = err.message;
   }
@@ -534,10 +852,12 @@ export default {
 
     if (url.pathname === '/' || url.pathname === '/api/health' || url.pathname === '/api/status') {
       const saved = await readJson(env, 'status', null);
+      const push = await readJson(env, 'push', null);
       return json({
         ok: true,
         service: 'crossroads-api',
         stage: 'Discord reader',
+        build: BUILD,
         tokenAdded: Boolean(botToken(env)),
         tokenFoundAs: tokenName(env),
         settingNames: Object.keys(env).filter((k) => typeof env[k] === 'string'),
@@ -545,8 +865,17 @@ export default {
         lastCheck: await env.STORE.get('heartbeat'),
         lastChange: saved ? saved.changedAt : null,
         discord: saved ? saved.status : null,
+        push: push ? {
+          quietNow: isQuiet(Date.now()),
+          waiting: (push.notices || []).filter((n) => !n.released).length,
+          sending: push.batch ? { topics: push.batch.topics, sent: push.batch.sent } : null,
+          last: push.last || null,
+          recent: (push.notices || []).slice(0, 5).map((n) => ({ topic: n.topic, at: n.at, released: n.released, title: n.en.t })),
+          ...(push.problem ? { problem: push.problem } : {}),
+        } : null,
       }, 200, origin);
     }
+    if (url.pathname === '/api/notices' || url.pathname.startsWith('/api/push/')) return pushRequest(request, env, url, origin);
     if (url.pathname === '/api/feed') {
       const feed = await env.STORE.get('feed');
       return json(feed || { savedAt: null, sections: {} }, 200, origin);
@@ -554,7 +883,9 @@ export default {
     return json({ ok: false, error: 'Not found' }, 404, origin);
   },
 
+  // Awaited rather than handed to waitUntil: asking the AI model can take longer than the
+  // half minute that background work is given after a handler returns.
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(sync(env));
+    await sync(env);
   },
 };

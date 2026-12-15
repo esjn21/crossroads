@@ -128,6 +128,7 @@ p{margin:0}
     <ul class="rows" id="home-news">
       <li><span class="d"></span><span class="s"><span class="en">Loading from Discord</span><span class="ko">Discord에서 불러오는 중</span></span></li>
     </ul>
+    <p class="note" id="home-push" hidden><a class="go" href="#install"><span class="en">Get notified when something new is posted</span><span class="ko">새 소식이 올라오면 알림 받기</span></a></p>
   </div>
 
   <style>
@@ -178,6 +179,26 @@ iframe.frame{display:block}
 .item .post .songs>li:last-child{border-bottom:0}
 #home-praise .post{padding-bottom:0}
 .rows a.t{display:block}
+.news{padding:1rem 0;border-bottom:1px solid var(--rule)}
+.news:first-child{padding-top:0}
+.news-h{display:grid;grid-template-columns:3rem 1fr;gap:.75rem;align-items:baseline}
+.news-t{margin:0;font:700 1.0625rem/1.35 var(--body)}
+.news-t .ko{font-weight:700}
+.news-s{margin:.375rem 0 0 3.75rem;font-size:.9375rem;line-height:1.55}
+.news-m{margin:.625rem 0 0 3.75rem;display:grid;gap:.25rem;font-size:.875rem}
+.news-m>div{display:grid;grid-template-columns:4.25rem 1fr;gap:.5rem}
+.news-m dt{color:var(--teal)}
+.news-m dd{margin:0}
+.news>.post-links,.news>.post{margin-left:3.75rem}
+.news>.post{padding-bottom:0;margin-top:.375rem}
+.orig{margin:.625rem 0 0 3.75rem;border:0}
+.orig>summary{display:inline-flex;gap:.5rem;padding:.25rem 0;color:var(--mute);font-size:.8125rem}
+.orig>.post{padding:.5rem 0 0;color:var(--mute)}
+.orig .post-text{font-size:.875rem}
+.earlier{border:0}
+.earlier>summary{display:flex;justify-content:space-between;padding:.875rem 0;border-bottom:1px solid var(--rule);color:var(--mute);font-size:.875rem;cursor:pointer}
+.earlier[open]>summary{margin-bottom:1rem}
+.earlier .news{opacity:.72}
 .guide{margin-top:1rem;line-height:1.55}
 .guide p{margin:0}
 .guide a{color:var(--gold);text-decoration:underline;text-underline-offset:2px}
@@ -444,6 +465,10 @@ details .body{padding-left:3.75rem}
 .sw input:checked+.knob{border-color:var(--gold)}
 .sw input:checked+.knob::after{transform:translateX(1.25rem);background:var(--gold)}
 .sw input:focus-visible+.knob{outline:2px solid var(--gold);outline-offset:2px}
+[hidden]{display:none!important}
+.push-msg{color:var(--paper);font-size:.9375rem}
+.push-msg.warn{color:var(--gold)}
+.quiet-btn{background:none;border:0;padding:.5rem 0;color:var(--mute);font:inherit;text-decoration:underline;text-underline-offset:.2em;cursor:pointer}
 </style>
 <section class="view" id="install">
   <a class="back" href="#more"><span class="en">More</span><span class="ko">더보기</span></a>
@@ -466,13 +491,20 @@ details .body{padding-left:3.75rem}
       <li><span class="t"><span class="en">Choose Add to Home screen</span><span class="ko">홈 화면에 추가 선택</span></span></li>
     </ol>
   </div>
-  <div class="sec">
-    <div class="sec-h"><h2><span class="en">Notify me about</span><span class="ko">알림 받을 내용</span><span class="tag"><span class="en">Preview</span><span class="ko">미리보기</span></span></h2></div>
-    <label class="sw" for="n-news"><span class="t"><span class="en">Announcements</span><span class="ko">공지</span></span><input type="checkbox" id="n-news" checked><span class="knob"></span></label>
-    <label class="sw" for="n-sunday"><span class="t"><span class="en">Sunday video is up</span><span class="ko">주일 예배 영상 업로드</span></span><input type="checkbox" id="n-sunday" checked><span class="knob"></span></label>
-    <label class="sw" for="n-praise"><span class="t"><span class="en">This week's praise</span><span class="ko">이번 주 찬양</span></span><input type="checkbox" id="n-praise"><span class="knob"></span></label>
-    <label class="sw" for="n-cell"><span class="t"><span class="en">This week's sharing guide</span><span class="ko">이번 주 나눔지</span></span><input type="checkbox" id="n-cell" checked><span class="knob"></span></label>
-    <p class="note"><span class="en">These switches are a preview and start working when the app goes live. On iPhone, notifications arrive only after CR is on your Home Screen.</span><span class="ko">이 스위치는 미리보기이며 앱이 실제로 열리면 작동합니다. iPhone은 홈 화면에 추가한 뒤에만 알림이 옵니다.</span></p>
+  <div class="sec" id="notify">
+    <div class="sec-h"><h2><span class="en">Notifications</span><span class="ko">알림</span></h2></div>
+    <p class="note push-msg" id="push-msg"><span class="en">Checking this device</span><span class="ko">기기를 확인하는 중</span></p>
+    <div class="acts" id="push-start" hidden><button type="button" class="btn" id="push-on"><span class="en">Turn on notifications</span><span class="ko">알림 켜기</span></button></div>
+    <div id="push-panel" hidden>
+      <label class="sw" for="n-news"><span class="t"><span class="en">Announcements</span><span class="ko">공지</span></span><input type="checkbox" id="n-news" checked><span class="knob"></span></label>
+      <label class="sw" for="n-sunday"><span class="t"><span class="en">Sunday video is up</span><span class="ko">주일 예배 영상 업로드</span></span><input type="checkbox" id="n-sunday" checked><span class="knob"></span></label>
+      <label class="sw" for="n-praise"><span class="t"><span class="en">This week's praise</span><span class="ko">이번 주 찬양</span></span><input type="checkbox" id="n-praise" checked><span class="knob"></span></label>
+      <label class="sw" for="n-cell"><span class="t"><span class="en">This week's sharing guide</span><span class="ko">이번 주 나눔지</span></span><input type="checkbox" id="n-cell" checked><span class="knob"></span></label>
+      <div class="acts"><button type="button" class="btn" id="push-test"><span class="en">Send a test notification</span><span class="ko">테스트 알림 보내기</span></button></div>
+      <p class="note" id="push-result" hidden></p>
+      <p class="note"><button type="button" class="quiet-btn" id="push-off"><span class="en">Turn off on this device</span><span class="ko">이 기기에서 알림 끄기</span></button></p>
+    </div>
+    <p class="note"><span class="en">Nothing is sent between 11 PM and 8 AM. What is posted at night arrives at 8 AM. On iPhone, notifications work only after CR is on your Home Screen.</span><span class="ko">밤 11시부터 아침 8시 사이에는 알림을 보내지 않고, 밤에 올라온 소식은 아침 8시에 보내 드립니다. iPhone은 홈 화면에 추가한 뒤에만 알림이 옵니다.</span></p>
   </div>
 </section>
 
@@ -534,19 +566,169 @@ details .body{padding-left:3.75rem}
   ko.addEventListener('click', function () { setLang('ko', true); });
   try { if (localStorage.getItem('cr-lang') === 'ko') setLang('ko', false); } catch (e) {}
 
-  // Notification choices: a preview only, remembered per browser.
+  // Notifications. This device subscribes with Apple's or Google's push service and tells the
+  // Crossroads API which topics it wants. No name or contact detail is involved.
+  var API = 'https://crossroads-api.esjn21.workers.dev';
+  var TOPICS = { news: 'n-news', sunday: 'n-sunday', praise: 'n-praise', cell: 'n-cell' };
   var boxes = [].slice.call(document.querySelectorAll('.sw input'));
-  try {
-    var saved = JSON.parse(localStorage.getItem('cr-notify') || 'null');
-    if (saved) boxes.forEach(function (b) { if (b.id in saved) b.checked = !!saved[b.id]; });
-  } catch (e) {}
-  boxes.forEach(function (b) {
-    b.addEventListener('change', function () {
-      var out = {};
-      boxes.forEach(function (x) { out[x.id] = x.checked; });
-      try { localStorage.setItem('cr-notify', JSON.stringify(out)); } catch (e) {}
+  var pushMsg = document.getElementById('push-msg'), pushStart = document.getElementById('push-start'),
+      pushPanel = document.getElementById('push-panel'), pushResult = document.getElementById('push-result');
+  var pushOK = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  var swReady = null, pushSub = null;
+
+  function words(node, enText, koText) {
+    node.textContent = '';
+    var a = document.createElement('span'), b = document.createElement('span');
+    a.className = 'en'; a.textContent = enText; b.className = 'ko'; b.textContent = koText;
+    node.appendChild(a); node.appendChild(b);
+    return node;
+  }
+  function isIOS() { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+  function isInstalled() { return navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches); }
+  function chosenTopics() { return Object.keys(TOPICS).filter(function (k) { return document.getElementById(TOPICS[k]).checked; }); }
+  function langNow() { return root.getAttribute('data-lang') === 'ko' ? 'ko' : 'en'; }
+  function keyBytes(text) {
+    var s = atob(text.replace(/-/g, '+').replace(/_/g, '/')), out = new Uint8Array(s.length);
+    for (var i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+    return out;
+  }
+  // The part of the app that shows notifications (sw.js) reads these choices when a push arrives.
+  var STATE_URL = new URL('cr-state.json', document.baseURI).href;
+  function saveState(patch) {
+    if (!('caches' in window)) return Promise.resolve();
+    return caches.open('cr-state').then(function (cache) {
+      return cache.match(STATE_URL).then(function (r) { return r ? r.json() : {}; }).catch(function () { return {}; }).then(function (state) {
+        for (var k in patch) state[k] = patch[k];
+        return cache.put(STATE_URL, new Response(JSON.stringify(state), { headers: { 'Content-Type': 'application/json' } }));
+      });
+    }).catch(function () {});
+  }
+  function post(path, body) {
+    return fetch(API + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) { return r.json(); });
+  }
+  function tellServer() {
+    if (!pushSub) return Promise.resolve();
+    try { localStorage.setItem('cr-push-sync', String(Date.now())); } catch (e) {}
+    return post('/api/push/subscribe', { endpoint: pushSub.endpoint, topics: chosenTopics(), lang: langNow() }).catch(function () {});
+  }
+  function drawPush() {
+    var show = function (el, on) { if (el) el.hidden = !on; };
+    pushMsg.classList.remove('warn');
+    show(pushStart, false); show(pushPanel, false);
+    if (!pushOK) {
+      pushMsg.classList.add('warn');
+      if (isIOS() && !isInstalled()) words(pushMsg, 'On iPhone, first add CR to your Home Screen with the steps above. Then open CR from its icon and come back to this screen.', 'iPhone에서는 먼저 위 순서대로 CR을 홈 화면에 추가해 주세요. 그다음 홈 화면의 CR 아이콘으로 열어 이 화면으로 돌아오면 알림을 켤 수 있습니다.');
+      else words(pushMsg, 'This browser cannot show notifications. On a phone, add CR to your Home Screen and open it from there.', '이 브라우저는 알림을 지원하지 않습니다. 휴대폰에서 CR을 홈 화면에 추가한 뒤 그 아이콘으로 열어 주세요.');
+      return;
+    }
+    if (Notification.permission === 'denied') {
+      pushMsg.classList.add('warn');
+      words(pushMsg, 'Notifications for CR are blocked in this device\'s settings. Allow them there, then open this screen again.', '이 기기 설정에서 CR 알림이 차단되어 있습니다. 설정에서 허용한 뒤 이 화면을 다시 열어 주세요.');
+      return;
+    }
+    if (pushSub) {
+      words(pushMsg, 'Notifications are on for this device. Choose what you want to hear about.', '이 기기에서 알림이 켜져 있습니다. 받고 싶은 내용을 골라 주세요.');
+      show(pushPanel, true);
+    } else {
+      words(pushMsg, 'Get a notification when there is a new announcement, praise set, sharing guide or service video.', '새 공지, 찬양, 나눔지, 예배 영상이 올라오면 알림으로 알려 드립니다.');
+      show(pushStart, true);
+    }
+    var hint = document.getElementById('home-push');
+    if (hint) hint.hidden = !!pushSub || Notification.permission === 'denied';
+  }
+  function subscribe() {
+    return fetch(API + '/api/push/key', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (k) {
+      if (!k || !k.key) throw new Error('not ready');
+      var key = keyBytes(k.key);
+      return swReady.then(function (reg) {
+        return reg.pushManager.getSubscription().then(function (old) {
+          var same = function (sub) {
+            var have = sub.options && sub.options.applicationServerKey ? new Uint8Array(sub.options.applicationServerKey) : null;
+            if (!have || have.length !== key.length) return !have;
+            for (var i = 0; i < key.length; i++) if (have[i] !== key[i]) return false;
+            return true;
+          };
+          if (old && same(old)) return old;
+          var fresh = function () { return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }); };
+          return old ? old.unsubscribe().then(fresh) : fresh();
+        });
+      });
+    }).then(function (sub) {
+      pushSub = sub;
+      try { localStorage.setItem('cr-push', 'on'); } catch (e) {}
+      return saveState({ on: true, topics: chosenTopics(), lang: langNow() }).then(tellServer);
     });
-  });
+  }
+  function pushProblem(err) {
+    pushMsg.classList.add('warn');
+    words(pushMsg, 'Notifications could not be turned on just now. Please try again in a moment.', '지금은 알림을 켜지 못했습니다. 잠시 후 다시 시도해 주세요.');
+    if (pushStart) pushStart.hidden = false;
+    if (window.console) console.warn('push', err);
+  }
+  if (pushOK) {
+    swReady = navigator.serviceWorker.register('sw.js').then(function () { return navigator.serviceWorker.ready; });
+    // Tapping a notification brings the app to the right screen.
+    navigator.serviceWorker.addEventListener('message', function (e) {
+      if (e.data && typeof e.data.go === 'string') { if (e.data.go) location.hash = e.data.go; loadFeed(); }
+    });
+    try {
+      var saved = JSON.parse(localStorage.getItem('cr-notify') || 'null');
+      if (saved) boxes.forEach(function (b) { if (b.id in saved) b.checked = !!saved[b.id]; });
+    } catch (e) {}
+    swReady.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
+      pushSub = Notification.permission === 'granted' ? sub : null;
+      var wanted = false, synced = 0;
+      try { wanted = localStorage.getItem('cr-push') === 'on'; synced = Number(localStorage.getItem('cr-push-sync') || 0); } catch (e) {}
+      // A subscription can lapse on its own. If this device had notifications on, it is renewed quietly.
+      if (!pushSub && wanted && Notification.permission === 'granted') return subscribe().catch(function () {});
+      // Once a day the server is reminded of this device's choices.
+      if (pushSub && Date.now() - synced > 24 * 3600 * 1000) { saveState({ on: true, topics: chosenTopics(), lang: langNow() }); tellServer(); }
+    }).catch(function () {}).then(drawPush);
+
+    document.getElementById('push-on').addEventListener('click', function () {
+      // The permission question has to come straight from this tap.
+      var asked;
+      try { asked = Notification.requestPermission(); } catch (e) { asked = Promise.resolve(Notification.permission); }
+      Promise.resolve(asked).then(function (answer) {
+        if (answer !== 'granted') { drawPush(); return; }
+        words(pushMsg, 'Turning on', '켜는 중');
+        pushStart.hidden = true;
+        return saveState({ since: new Date().toISOString() }).then(subscribe).then(drawPush);
+      }).catch(pushProblem);
+    });
+    document.getElementById('push-off').addEventListener('click', function () {
+      var sub = pushSub;
+      pushSub = null;
+      try { localStorage.removeItem('cr-push'); } catch (e) {}
+      saveState({ on: false });
+      if (sub) { post('/api/push/unsubscribe', { endpoint: sub.endpoint }).catch(function () {}); sub.unsubscribe().catch(function () {}); }
+      pushResult.hidden = true;
+      drawPush();
+    });
+    document.getElementById('push-test').addEventListener('click', function () {
+      if (!pushSub) return;
+      pushResult.hidden = false; pushResult.classList.remove('warn');
+      words(pushResult, 'Sending', '보내는 중');
+      saveState({ testUntil: Date.now() + 120000 }).then(tellServer).then(function () {
+        return post('/api/push/test', { endpoint: pushSub.endpoint });
+      }).then(function (res) {
+        if (res && res.ok) words(pushResult, 'Sent. It should arrive within a few seconds. If nothing shows, check that notifications for CR are allowed in this device\'s settings.', '보냈습니다. 몇 초 안에 도착합니다. 아무것도 뜨지 않으면 기기 설정에서 CR 알림이 허용되어 있는지 확인해 주세요.');
+        else { pushResult.classList.add('warn'); words(pushResult, 'The test could not be sent (' + ((res && (res.status || res.error)) || 'no answer') + '). Turn notifications off and on again, then retry.', '테스트를 보내지 못했습니다 (' + ((res && (res.status || res.error)) || '응답 없음') + '). 알림을 껐다가 다시 켠 뒤 시도해 주세요.'); }
+      }).catch(function () { pushResult.classList.add('warn'); words(pushResult, 'Could not reach the server. Please try again.', '서버에 연결하지 못했습니다. 다시 시도해 주세요.'); });
+    });
+    boxes.forEach(function (b) {
+      b.addEventListener('change', function () {
+        var out = {};
+        boxes.forEach(function (x) { out[x.id] = x.checked; });
+        try { localStorage.setItem('cr-notify', JSON.stringify(out)); } catch (e) {}
+        saveState({ topics: chosenTopics() }).then(tellServer);
+      });
+    });
+    // Notifications follow the app's language.
+    [en, ko].forEach(function (b) { b.addEventListener('click', function () { saveState({ lang: langNow() }); }); });
+  } else {
+    drawPush();
+  }
 
   // Links that are not connected yet say so.
   var toast = document.getElementById('toast'), timer;
@@ -731,17 +913,20 @@ details .body{padding-left:3.75rem}
   function shortUrl(url) {
     var m = String(url).replace(/&amp;/g, '&').match(/^https?:\/\/(?:www\.)?([^\/?#]+)([^?#]*)/i);
     if (!m) return url;
-    var path = m[2].length > 18 ? m[2].slice(0, 16) + '…' : m[2];
+    // A long address is shown as just its site name, so it never looks cut off.
+    var path = m[2].length > 18 ? '' : m[2];
     return esc(m[1] + (path === '/' ? '' : path));
   }
   // Discord's light formatting: named links, plain links, bold and underline. Everything is escaped first.
-  function rich(text) {
-    var out = esc(text);
+  function rich(text, post) {
+    var out = esc(text), names = {};
+    ((post && post.links) || []).forEach(function (l) { if (l.title) names[l.url] = l.title; });
     out = out.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, function (_, label, url) {
       return '<a href="' + url + '" target="_blank" rel="noopener">' + label + '</a>';
     });
     out = out.replace(/(^|[\s(])(https?:\/\/[^\s<]+)/g, function (_, pre, url) {
-      return pre + '<a href="' + url + '" target="_blank" rel="noopener">' + shortUrl(url) + '</a>';
+      var name = names[url.replace(/&amp;/g, '&')];
+      return pre + '<a href="' + url + '" target="_blank" rel="noopener">' + (name ? esc(name) : shortUrl(url)) + '</a>';
     });
     return out.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/__([^_\n]+)__/g, '<u>$1</u>');
   }
@@ -770,7 +955,7 @@ details .body{padding-left:3.75rem}
   // One post: its text, pictures, files, and any link that the text does not already show.
   function postBody(post, text) {
     var box = el('div', 'post');
-    if (text) { var t = el('div', 'post-text'); t.innerHTML = rich(text); box.appendChild(t); }
+    if (text) { var t = el('div', 'post-text'); t.innerHTML = rich(text, post); box.appendChild(t); }
     post.files.forEach(function (f) {
       if (/^image\//.test(f.type)) {
         var img = el('img', 'post-img'); img.src = f.url; img.alt = f.name; img.loading = 'lazy';
@@ -808,24 +993,83 @@ details .body{padding-left:3.75rem}
     });
   }
 
-  function renderNews(posts) {
-    var home = document.getElementById('home-news'), all = document.getElementById('news-list');
-    if (!posts.length) {
-      if (all) note(all, 'No announcements yet.', '아직 공지가 없습니다.');
-      if (home) { home.textContent = ''; var li0 = el('li'); li0.appendChild(el('span', 'd', '')); li0.appendChild(pair(el('span', 's'), 'No announcements yet.', '아직 공지가 없습니다.')); home.appendChild(li0); }
-      return;
+  // Announcements arrive tidied by the server: a title, a summary and the facts, in both languages.
+  // A post that has not been tidied yet is shown as written.
+  var FACTS = [['when', 'When', '일시'], ['where', 'Where', '장소'], ['cost', 'Cost', '비용'], ['deadline', 'Deadline', '마감']];
+  function newsEntries(posts) {
+    var out = [], today = torontoDay(new Date());
+    posts.forEach(function (post) {
+      if (post.items && post.items.length) {
+        // An item whose day (or, without one, whose deadline) has gone by is old news.
+        post.items.forEach(function (item) { if (!item.repeat) out.push({ post: post, item: item, past: !!item.until && item.until < today }); });
+      } else if (!post.items || post.text.length > 120 || post.files.length) {
+        out.push({ post: post, item: null, past: false });
+      }
+    });
+    return out;
+  }
+  function entryTitle(entry) {
+    if (entry.item) return { en: entry.item.title_en, ko: entry.item.title_ko || entry.item.title_en };
+    var t = titleOf(entry.post).title;
+    return { en: t, ko: t };
+  }
+  function newsCard(entry) {
+    var post = entry.post, item = entry.item, card = el('article', 'news'), head = el('div', 'news-h'), title = entryTitle(entry);
+    head.appendChild(el('span', 'd', mmdd(postDay(post))));
+    head.appendChild(pair(el('h3', 'news-t'), title.en, title.ko));
+    card.appendChild(head);
+    if (!item) { card.appendChild(postBody(post, titleOf(post).body)); return card; }
+    if (item.summary_en || item.summary_ko) card.appendChild(pair(el('p', 'news-s'), item.summary_en || item.summary_ko, item.summary_ko || item.summary_en));
+    var facts = el('dl', 'news-m');
+    FACTS.forEach(function (f) {
+      if (!item[f[0]]) return;
+      var row = el('div');
+      row.appendChild(pair(el('dt'), f[1], f[2]));
+      row.appendChild(el('dd', '', item[f[0]]));
+      facts.appendChild(row);
+    });
+    if (facts.childNodes.length) card.appendChild(facts);
+    if (item.links && item.links.length) {
+      var chips = el('div', 'post-links');
+      item.links.forEach(function (l) {
+        if (!/^https?:\/\//i.test(l.url)) return;
+        var a = pair(el('a', 'chip'), l.label_en, l.label_ko || l.label_en);
+        a.href = l.url; a.target = '_blank'; a.rel = 'noopener';
+        chips.appendChild(a);
+      });
+      card.appendChild(chips);
     }
+    var orig = el('details', 'orig'), s = pair(el('summary'), 'Original post', '원문 보기');
+    orig.appendChild(s);
+    orig.appendChild(postBody(post, post.text));
+    card.appendChild(orig);
+    return card;
+  }
+  function renderNews(posts) {
+    var home = document.getElementById('home-news'), all = document.getElementById('news-list'), entries = newsEntries(posts);
+    var now = entries.filter(function (e) { return !e.past; }), past = entries.filter(function (e) { return e.past; });
     if (home) {
       home.textContent = '';
-      posts.slice(0, 3).forEach(function (post) {
-        var li = el('li'), a = el('a', 't', titleOf(post).title);
+      now.slice(0, 3).forEach(function (entry) {
+        var li = el('li'), t = entryTitle(entry), a = pair(el('a', 't'), t.en, t.ko);
         a.href = '#news';
-        li.appendChild(el('span', 'd', mmdd(postDay(post))));
+        li.appendChild(el('span', 'd', mmdd(postDay(entry.post))));
         li.appendChild(a);
         home.appendChild(li);
       });
+      if (!now.length) { var li0 = el('li'); li0.appendChild(el('span', 'd', '')); li0.appendChild(pair(el('span', 's'), 'Nothing new right now.', '지금은 새 공지가 없습니다.')); home.appendChild(li0); }
     }
-    if (all) postList(all, posts);
+    if (all) {
+      all.textContent = '';
+      now.forEach(function (entry) { all.appendChild(newsCard(entry)); });
+      if (!now.length) all.appendChild(pair(el('p', 'note'), 'Nothing new right now.', '지금은 새 공지가 없습니다.'));
+      if (past.length) {
+        var box = el('details', 'earlier'), s = pair(el('summary'), 'Earlier (' + past.length + ')', '지난 공지 (' + past.length + ')');
+        box.appendChild(s);
+        past.forEach(function (entry) { box.appendChild(newsCard(entry)); });
+        all.appendChild(box);
+      }
+    }
   }
 
   // Reads a set list out of a praise post: the song names (a run of short plain lines) and the playlist link.
