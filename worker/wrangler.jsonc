@@ -22,7 +22,7 @@
     // An empty value means that section is not connected yet.
     "CHANNELS": {
       "announcements": "announcements",
-      "praise": "weekly-phrase",
+      "praise": "weekly-praise",
       "cell": "worship-resources"
     }
   }
