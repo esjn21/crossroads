@@ -191,6 +191,7 @@ iframe.frame{display:block}
 .news-m dd{margin:0}
 .news>.post-links,.news>.post{margin-left:3.75rem}
 .news>.post{padding-bottom:0;margin-top:.375rem}
+.news-img{display:block;margin:.625rem 0 0 3.75rem;max-width:calc(100% - 3.75rem);height:auto}
 .orig{margin:.625rem 0 0 3.75rem;border:0}
 .orig>summary{display:inline-flex;gap:.5rem;padding:.25rem 0;color:var(--mute);font-size:.8125rem}
 .orig>.post{padding:.5rem 0 0;color:var(--mute)}
@@ -615,6 +616,7 @@ details .body{padding-left:3.75rem}
     var show = function (el, on) { if (el) el.hidden = !on; };
     pushMsg.classList.remove('warn');
     show(pushStart, false); show(pushPanel, false);
+    show(document.getElementById('home-push'), pushOK ? (!pushSub && Notification.permission !== 'denied') : (isIOS() && !isInstalled()));
     if (!pushOK) {
       pushMsg.classList.add('warn');
       if (isIOS() && !isInstalled()) words(pushMsg, 'On iPhone, first add CR to your Home Screen with the steps above. Then open CR from its icon and come back to this screen.', 'iPhone에서는 먼저 위 순서대로 CR을 홈 화면에 추가해 주세요. 그다음 홈 화면의 CR 아이콘으로 열어 이 화면으로 돌아오면 알림을 켤 수 있습니다.');
@@ -633,8 +635,6 @@ details .body{padding-left:3.75rem}
       words(pushMsg, 'Get a notification when there is a new announcement, praise set, sharing guide or service video.', '새 공지, 찬양, 나눔지, 예배 영상이 올라오면 알림으로 알려 드립니다.');
       show(pushStart, true);
     }
-    var hint = document.getElementById('home-push');
-    if (hint) hint.hidden = !!pushSub || Notification.permission === 'denied';
   }
   function subscribe() {
     return fetch(API + '/api/push/key', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (k) {
@@ -1020,6 +1020,13 @@ details .body{padding-left:3.75rem}
     card.appendChild(head);
     if (!item) { card.appendChild(postBody(post, titleOf(post).body)); return card; }
     if (item.summary_en || item.summary_ko) card.appendChild(pair(el('p', 'news-s'), item.summary_en || item.summary_ko, item.summary_ko || item.summary_en));
+    // A poster attached to a single announcement belongs on its card.
+    if (post.items.length === 1) post.files.forEach(function (f) {
+      if (!/^image\//.test(f.type)) return;
+      var img = el('img', 'post-img news-img'); img.src = f.url; img.alt = title.en; img.loading = 'lazy';
+      if (f.width && f.height) { img.width = f.width; img.height = f.height; }
+      card.appendChild(img);
+    });
     var facts = el('dl', 'news-m');
     FACTS.forEach(function (f) {
       if (!item[f[0]]) return;
