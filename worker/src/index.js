@@ -4,7 +4,7 @@
 // recent posts. The app reads that copy from /api/feed. /api/status says what is connected.
 // The bot token never leaves Cloudflare: it is a secret named DISCORD_TOKEN, set in the dashboard.
 
-const BUILD = 13;          // raised with each change, so /api/health shows which version is live
+const BUILD = 14;          // raised with each change, so /api/health shows which version is live
 const DISCORD = 'https://discord.com/api/v10';
 const POSTS_PER_CHANNEL = 30;
 const HOUR = 60 * 60 * 1000;
@@ -31,9 +31,9 @@ const FORUM_TITLE_RULES = {
 // Each post is sent to the model once (and again only if the post is edited). The original always stays.
 const AI_SECTIONS = ['announcements'];
 const AI_MODELS = ['@cf/google/gemma-4-26b-a4b-it', '@cf/zai-org/glm-4.7-flash'];
-const AI_VERSION = 2;      // raise this to have every post tidied again
+const AI_VERSION = 3;      // raise this to have every post tidied again
 const AI_PER_RUN = 2;      // posts sent to the model per minute
-const AI_TRIES = 3;
+const AI_TRIES = 3;        // after that a post is tried once more every six hours
 // Only the last three months of announcements are shared and tidied, though the newest few always stay.
 const NEWS_DAYS = 92;
 const NEWS_MINIMUM = 5;
@@ -356,7 +356,24 @@ export function looseJson(text) {
   try { return JSON.parse(cleaned); } catch { /* fall through */ }
   const a = cleaned.indexOf('{'), b = cleaned.lastIndexOf('}');
   if (a >= 0 && b > a) { try { return JSON.parse(cleaned.slice(a, b + 1)); } catch { /* not JSON */ } }
-  return null;
+  return wholeItems(cleaned);
+}
+// A long answer can be cut off in the middle. The items that arrived whole are kept.
+function wholeItems(text) {
+  const label = text.indexOf('"items"');
+  const start = label < 0 ? -1 : text.indexOf('[', label);
+  if (start < 0) return null;
+  const items = [];
+  let depth = 0, inString = false, escaped = false, from = -1;
+  for (let i = start + 1; i < text.length; i++) {
+    const c = text[i];
+    if (inString) { if (escaped) escaped = false; else if (c === '\\') escaped = true; else if (c === '"') inString = false; continue; }
+    if (c === '"') inString = true;
+    else if (c === '{') { if (depth === 0) from = i; depth++; }
+    else if (c === '}') { depth--; if (depth === 0 && from >= 0) { try { items.push(JSON.parse(text.slice(from, i + 1))); } catch { /* skip */ } from = -1; } }
+    else if (c === ']' && depth === 0) break;
+  }
+  return items.length ? { items } : null;
 }
 
 const short = (value, max) => scrub(String(value == null ? '' : value)).replace(/\s+/g, ' ').trim().slice(0, max);
@@ -395,22 +412,22 @@ async function askModel(env, post) {
   const titles = (post.links || []).filter((l) => l.title).map((l) => `- ${l.url} is titled "${l.title}"`).join('\n');
   const user = `Posted on ${posted} (Toronto).\n${titles ? 'Link titles:\n' + titles + '\n' : ''}\nPOST:\n${post.text}`;
   const messages = [{ role: 'system', content: AI_SYSTEM }, { role: 'user', content: user }];
-  let problem = '';
+  const problems = [];
   for (const model of AI_MODELS) {
     // First with a strict answer format; if the model refuses that option, once more without it.
     for (const strict of [true, false]) {
       try {
-        const request = { messages, max_tokens: 1500, temperature: 0.2 };
+        const request = { messages, max_tokens: 4000, temperature: 0.2 };
         if (strict) request.response_format = { type: 'json_schema', json_schema: AI_SCHEMA };
         const parsed = looseJson(aiText(await env.AI.run(model, request)));
         if (parsed && Array.isArray(parsed.items)) return { model, items: cleanItems(parsed.items, post) };
-        problem = `${model}: answer could not be read`;
+        problems.push(`${model.split('/').pop()}${strict ? '' : ' (plain)'}: answer could not be read`);
       } catch (err) {
-        problem = `${model}: ${String((err && err.message) || err).slice(0, 140)}`;
+        problems.push(`${model.split('/').pop()}${strict ? '' : ' (plain)'}: ${String((err && err.message) || err).slice(0, 100)}`);
       }
     }
   }
-  throw new Error(problem);
+  throw new Error(problems.join(' | ').slice(0, 400));
 }
 
 // Reads a calendar day out of words such as "Dec 26, 6 PM" or "December 4 to 6". The year is taken
@@ -466,31 +483,15 @@ export function markRepeats(posts) {
   }
 }
 
-// Attaches tidied items to posts, asking the model only for posts it has not seen in this form.
-async function tidyPosts(env, posts, report) {
-  const saved = await readJson(env, 'ai', {});
-  const next = {};
-  let asked = 0, waiting = 0, done = 0, changed = false;
+// Attaches the tidied items that are already saved, and lists the posts that still need the model.
+// This part is quick. Asking the model is slow, so it happens at the very end of a run (askPending),
+// after the feed has been saved: a new post shows up at once and its tidy version a minute or two later.
+function attachTidied(posts, saved, report, now) {
+  const next = {}, todo = [];
+  let done = 0, failed = 0;
   for (const post of posts) {
     let entry = saved[post.id];
-    if (!entry || entry.v !== AI_VERSION || entry.e !== (post.edited || '')) { entry = { v: AI_VERSION, e: post.edited || '', tries: 0, items: null }; changed = true; }
-    if (entry.items === null && entry.tries < AI_TRIES && env.AI) {
-      if (asked < AI_PER_RUN) {
-        asked++; entry.tries++;
-        try {
-          const answer = await askModel(env, post);
-          entry.items = answer.items;
-          entry.model = answer.model;
-        } catch (err) {
-          report.problem = err.message;
-        }
-        // Saved straight away, so a slow run never loses an answer or asks for it twice.
-        await env.STORE.put('ai', JSON.stringify({ ...saved, ...next, [post.id]: entry }));
-        changed = false;
-      } else {
-        waiting++;
-      }
-    }
+    if (!entry || entry.v !== AI_VERSION || entry.e !== (post.edited || '')) entry = { v: AI_VERSION, e: post.edited || '', tries: 0, items: null };
     if (entry.items) {
       post.items = entry.items.map((item) => {
         const day = dayIn(item.when, post.at);
@@ -499,15 +500,41 @@ async function tidyPosts(env, posts, report) {
       });
       done++;
       if (entry.model) report.model = entry.model;
+    } else if (entry.tries < AI_TRIES || now - (entry.t || 0) > 6 * HOUR) {
+      todo.push(post);
+    } else {
+      failed++;
     }
+    if (!entry.items && entry.problem && !report.problem) report.problem = entry.problem;
     next[post.id] = entry;
   }
-  // Entries of posts that have left the list are dropped. (After an answer the save above keeps the
-  // old entries one run longer, which is harmless: the next run drops them.)
-  if (changed || (!asked && Object.keys(saved).length !== Object.keys(next).length)) await env.STORE.put('ai', JSON.stringify(next));
   markRepeats(posts);
-  report.tidied = done; report.waiting = waiting;
-  if (!env.AI) report.problem = 'AI is not switched on for this server';
+  report.tidied = done; report.waiting = todo.length;
+  if (failed) report.failed = failed;
+  return { next, todo };
+}
+
+// Sends a few waiting posts to the model. Each answer is saved straight away. A short-lived lock keeps
+// two overlapping runs from asking about the same post.
+async function askPending(env, work, now) {
+  if (!env.AI || !work || !work.todo.length) return;
+  if (await env.STORE.get('ai-lock')) return;
+  await env.STORE.put('ai-lock', '1', { expirationTtl: 300 });
+  try {
+    for (const post of work.todo.slice(0, AI_PER_RUN)) {
+      const entry = work.next[post.id];
+      entry.tries++; entry.t = now;
+      try {
+        const answer = await askModel(env, post);
+        entry.items = answer.items; entry.model = answer.model; delete entry.problem;
+      } catch (err) {
+        entry.problem = String((err && err.message) || err).slice(0, 400);
+      }
+      await env.STORE.put('ai', JSON.stringify(work.next));
+    }
+  } finally {
+    await env.STORE.delete('ai-lock');
+  }
 }
 
 // Attachment links carry a signature that changes over time. Ignore it when asking "did anything change?".
@@ -764,6 +791,7 @@ async function pushRequest(request, env, url, origin) {
 export async function sync(env) {
   const status = { ok: false, discord: 'not connected', sections: {} };
   const now = Date.now();
+  let aiWork = null;
   try {
     if (!botToken(env)) throw new Error('DISCORD_TOKEN has not been added yet');
     const wanted = wantedChannels(env);
@@ -810,7 +838,8 @@ export async function sync(env) {
           posts = posts.filter((post, i) => i < NEWS_MINIMUM || Date.parse(post.at) >= cutoff);
           status.sections[section].posts = posts.length;
           status.sections[section].ai = {};
-          await tidyPosts(env, posts, status.sections[section].ai);
+          aiWork = attachTidied(posts, await readJson(env, 'ai', {}), status.sections[section].ai, now);
+          if (!env.AI) status.sections[section].ai.problem = 'AI is not switched on for this server';
         }
         sections[section] = posts;
       } catch (err) {
@@ -836,6 +865,8 @@ export async function sync(env) {
   }
   const beat = await env.STORE.get('heartbeat');
   if (!beat || now - Date.parse(beat) > 15 * 60 * 1000) await env.STORE.put('heartbeat', new Date(now).toISOString());
+  // Last of all, the slow part: a few announcements are sent to the model for tidying.
+  try { await askPending(env, aiWork, now); } catch { /* tried again next minute */ }
   return status;
 }
 
