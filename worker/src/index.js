@@ -18,6 +18,12 @@ const FORUM_TYPES = [15, 16];
 const FORUM_POSTS = 20;
 // The newest forum posts are re-read every minute so that edits show up; older ones only when they change.
 const FRESH_FORUM_POSTS = 3;
+// A forum can hold many kinds of posts. Only posts whose title fits the section's rule leave Discord.
+// Cell guides are titled with their Sunday first: "2026/12/20 John 3:22-36 <This Joy of Mine>".
+// A section with no rule here shares nothing from a forum.
+const FORUM_TITLE_RULES = {
+  cell: /^\s*\d{4}[\/.\-]\d{1,2}[\/.\-]\d{1,2}(\s|$)/,
+};
 
 // ---------- small helpers ----------
 
@@ -216,13 +222,16 @@ async function inlineTextFiles(post, before) {
 
 // Reads a forum channel: one post per thread, newest first. The post is the title plus everything
 // its author wrote in the thread; replies from other people are left out.
-async function readForum(env, channel, earlier, refreshAll) {
+async function readForum(env, channel, earlier, refreshAll, titleRule) {
+  if (!titleRule) return [];
   const active = await discord(env, `/guilds/${channel.guild}/threads/active`);
   let threads = (active.threads || []).filter((t) => t.parent_id === channel.id);
   try {
     const archived = await discord(env, `/channels/${channel.id}/threads/archived/public?limit=25`);
     threads = threads.concat(archived.threads || []);
   } catch { /* older, archived posts are skipped when the bot may not list them */ }
+  // Posts that do not fit the rule are never opened.
+  threads = threads.filter((t) => titleRule.test(String(t.name || '')));
   threads.sort((a, b) => (BigInt(b.id) > BigInt(a.id) ? 1 : -1));
   const posts = [];
   for (const [i, thread] of threads.slice(0, FORUM_POSTS).entries()) {
@@ -287,7 +296,7 @@ export async function sync(env) {
         const forum = FORUM_TYPES.includes(channel.type);
         let posts = [];
         if (forum) {
-          posts = await readForum(env, channel, earlier, stale);
+          posts = await readForum(env, channel, earlier, stale, FORUM_TITLE_RULES[section]);
         } else {
           let messages = await discord(env, `/channels/${channel.id}/messages?limit=${POSTS_PER_CHANNEL}`);
           // 0 is a normal message and 19 is a reply. Joins, pins and other system notes are skipped.
