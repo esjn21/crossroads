@@ -7,6 +7,12 @@
 const DISCORD = 'https://discord.com/api/v10';
 const POSTS_PER_CHANNEL = 30;
 const HOUR = 60 * 60 * 1000;
+// In these sections one piece of writing may arrive as several messages in a row (Discord caps a
+// message at 2,000 characters), so messages sent by one person within ten minutes are joined.
+const JOINED_SECTIONS = ['cell'];
+const JOIN_WINDOW = 10 * 60 * 1000;
+// Discord turns an over-long message into a text file. Files like that are read and shown as text.
+const TEXT_FILE_LIMIT = 200 * 1024;
 
 // ---------- small helpers ----------
 
@@ -153,6 +159,56 @@ export function toPost(message, channel) {
   };
 }
 
+// Joins messages that belong together. Discord lists newest first; the result keeps that order,
+// with each joined post reading top to bottom in the order it was written.
+export function joinRuns(messages) {
+  const out = [];
+  for (const m of messages) {
+    const last = out[out.length - 1];
+    const sameAuthor = last && last.author && m.author && last.author.id === m.author.id;
+    if (sameAuthor && Date.parse(last.timestamp) - Date.parse(m.timestamp) <= JOIN_WINDOW) {
+      out[out.length - 1] = {
+        ...last,
+        id: m.id,
+        timestamp: m.timestamp,
+        edited_timestamp: last.edited_timestamp || m.edited_timestamp || null,
+        content: [m.content, last.content].filter(Boolean).join('\n\n'),
+        attachments: [...(m.attachments || []), ...(last.attachments || [])],
+        embeds: [...(m.embeds || []), ...(last.embeds || [])],
+        mentions: [...(m.mentions || []), ...(last.mentions || [])],
+        pinned: Boolean(last.pinned || m.pinned),
+      };
+    } else {
+      out.push(m);
+    }
+  }
+  return out;
+}
+
+const isTextFile = (f) => (/^text\//i.test(f.type) || /\.(txt|md)$/i.test(f.name)) && f.size <= TEXT_FILE_LIMIT;
+
+// Moves the words of attached text files into the post itself. A post that was already read
+// (same id, same edit time) is reused, so each file is fetched only once.
+async function inlineTextFiles(post, before) {
+  if (!post.files.some(isTextFile)) return post;
+  if (before && before.inlined && before.edited === post.edited && before.inlined === post.files.filter(isTextFile).map((f) => f.name + f.size).join('|')) {
+    return { ...post, text: before.text, files: post.files.filter((f) => !isTextFile(f)), inlined: before.inlined };
+  }
+  const parts = [post.text];
+  for (const f of post.files.filter(isTextFile)) {
+    try {
+      const res = await fetch(f.url);
+      if (res.ok) parts.push((await res.text()).trim());
+    } catch { /* leave this file out of the text; it stays downloadable next time */ }
+  }
+  return {
+    ...post,
+    text: parts.filter(Boolean).join('\n\n'),
+    inlined: post.files.filter(isTextFile).map((f) => f.name + f.size).join('|'),
+    files: post.files.filter((f) => !isTextFile(f)),
+  };
+}
+
 // Attachment links carry a signature that changes over time. Ignore it when asking "did anything change?".
 function fingerprint(sections) {
   return JSON.stringify(sections, (key, value) => (key === 'url' && typeof value === 'string' ? value.split('?')[0] : value));
@@ -187,13 +243,15 @@ export async function sync(env) {
         continue;
       }
       try {
-        const messages = await discord(env, `/channels/${channel.id}/messages?limit=${POSTS_PER_CHANNEL}`);
+        let messages = await discord(env, `/channels/${channel.id}/messages?limit=${POSTS_PER_CHANNEL}`);
         // 0 is a normal message and 19 is a reply. Joins, pins and other system notes are skipped.
-        // A post with nothing left to show (for example, one that only tagged someone) is dropped too.
-        sections[section] = messages
-          .filter((m) => m.type === 0 || m.type === 19)
-          .map((m) => toPost(m, channel))
-          .filter((post) => post.text || post.files.length || post.links.length);
+        messages = messages.filter((m) => m.type === 0 || m.type === 19);
+        if (JOINED_SECTIONS.includes(section)) messages = joinRuns(messages);
+        const earlier = new Map(((old.sections || {})[section] || []).map((post) => [post.id, post]));
+        const posts = [];
+        for (const m of messages) posts.push(await inlineTextFiles(toPost(m, channel), earlier.get(m.id)));
+        // A post with nothing left to show (for example, one that only tagged someone) is dropped.
+        sections[section] = posts.filter((post) => post.text || post.files.length || post.links.length);
         status.sections[section] = { channel: channel.name, posts: sections[section].length };
       } catch (err) {
         status.sections[section] = { channel: channel.name, error: err.message };

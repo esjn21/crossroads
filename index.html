@@ -177,6 +177,21 @@ iframe.frame{display:block}
 .item .post .songs>li:last-child{border-bottom:0}
 #home-praise .post{padding-bottom:0}
 .rows a.t{display:block}
+.guide{margin-top:1rem;line-height:1.55}
+.guide p{margin:0}
+.guide a{color:var(--gold);text-decoration:underline;text-underline-offset:2px}
+.g-gap{height:.625rem}
+.g-head{font:400 1.125rem/1.3 var(--display);color:var(--gold);margin-top:.75rem;padding-bottom:.375rem;border-bottom:1px solid var(--rule)}
+.g-q{display:grid;grid-template-columns:1.75rem 1fr;font-weight:700}
+.g-n{color:var(--teal);font-weight:400;font-variant-numeric:tabular-nums}
+.g-q+.g-p,.g-q+.g-p+.g-p{padding-left:1.75rem}
+.g-quote{font:italic 400 1rem/1.5 var(--display);color:var(--mute);border-left:2px solid var(--teal);padding-left:.75rem}
+.g-li{position:relative;padding-left:1.125rem}
+.g-li::before{content:"-";position:absolute;left:0;color:var(--teal);font-weight:700}
+.g-ko{font-family:var(--ko);font-weight:400;font-size:.9375rem;color:var(--mute);word-break:keep-all}
+.g-head.g-ko{color:var(--gold);font-weight:700}
+.g-rule{border:0;border-top:1px solid var(--rule);margin:1rem 0}
+.item>.guide{margin-top:0}
 </style>
 <section class="view" id="sunday">
   <h1><span class="en">Sunday worship</span><span class="ko">주일 예배</span></h1>
@@ -240,7 +255,7 @@ details .body{color:var(--mute);font-size:.9375rem;padding:0 0 .875rem}
   <h1><span class="en">Cell groups</span><span class="ko">셀모임</span></h1>
 
   <div class="sec">
-    <div class="sec-h"><h2><span class="en">This week</span><span class="ko">이번 주</span></h2><span class="when"><span class="en">Week of 12/14</span><span class="ko">12/14 주간</span></span></div>
+    <div class="sec-h"><h2><span class="en">This week</span><span class="ko">이번 주</span></h2><span class="when" id="cell-when"><span class="en">Week of 12/14</span><span class="ko">12/14 주간</span></span></div>
     <div id="cell-latest">
     <p class="ref"><span class="en">John 3:22-36</span><span class="ko">요한복음 3:22-36</span></p>
     <h3 class="title"><span class="en">This Joy of Mine</span><span class="ko">나의 이 기쁨</span></h3>
@@ -885,22 +900,92 @@ details .body{padding-left:3.75rem}
       });
     }
   }
-  // Cell materials. Until the channel has posts, the placeholders written into the page stay.
+  // ---------- Cell guides ----------
+  // A sharing guide is posted in #worship-resources as plain text. It is laid out here the way the
+  // printed guides look: English as the main line, Korean in grey underneath, numbered questions.
+  function isKorean(line) {
+    var ko = (line.match(/[가-힣]/g) || []).length, en = (line.match(/[A-Za-z]/g) || []).length;
+    return ko > 0 && ko >= en;
+  }
+  function guide(text) {
+    var box = el('div', 'guide');
+    String(text).split('\n').forEach(function (raw) {
+      var line = raw.trim(), m, node, span;
+      if (!line) { box.appendChild(el('div', 'g-gap')); return; }
+      if (/^(-{3,}|_{3,}|\*{3,})$/.test(line)) { box.appendChild(el('hr', 'g-rule')); return; }
+      if ((m = line.match(/^#{1,3}\s+(.+)$/)) || (m = line.match(/^(?:__)?\*\*([^*]+)\*\*(?:__)?:?$/))) {
+        node = el('p', 'g-head'); node.innerHTML = rich(m[1]);
+      } else if ((m = line.match(/^(?:\*\*)?(?:Q\s*)?(\d{1,2})[.):]\s*(?:\*\*)?\s*(.+)$/i))) {
+        node = el('p', 'g-q'); node.appendChild(el('span', 'g-n', m[1]));
+        span = el('span'); span.innerHTML = rich(m[2].replace(/\*\*$/, '')); node.appendChild(span);
+      } else if ((m = line.match(/^>\s?(.*)$/))) {
+        node = el('p', 'g-quote'); node.innerHTML = rich(m[1]);
+      } else if ((m = line.match(/^[-*•]\s+(.+)$/))) {
+        node = el('p', 'g-li'); node.innerHTML = rich(m[1]);
+      } else {
+        node = el('p', 'g-p'); node.innerHTML = rich(line);
+      }
+      if (isKorean(line)) node.className += ' g-ko';
+      box.appendChild(node);
+    });
+    return box;
+  }
+  // The first line of a guide names the Sunday, the passage and the sermon:
+  // "2026/12/20 John 3:22-36 <This Joy of Mine>". The angle brackets are optional.
+  var REF = /^((?:[1-3]\s*)?[A-Za-z.]+(?:\s+(?:of\s+)?[A-Za-z]+)?\s+\d+(?::\d+)?(?:\s*[-–]\s*\d+(?::\d+)?)?(?:\s*(?:[&,;]|and)\s*(?:(?:[1-3]\s*)?[A-Za-z.]+\s+)?\d+(?::\d+)?(?:\s*[-–]\s*\d+(?::\d+)?)?)*)\s*(.*)$/;
+  function guideParts(post) {
+    var lines = post.text.split('\n'), i = 0;
+    while (i < lines.length && !lines[i].trim()) i++;
+    var first = (lines[i] || '').trim().replace(/^[#*_\s]+|[*_\s]+$/g, '');
+    var body = lines.slice(i + 1).join('\n').replace(/^\s+/, '');
+    var m = first.match(/^(\d{4})[\/.\-](\d{1,2})[\/.\-](\d{1,2})\s*(.*)$/);
+    if (!m) { var t = titleOf(post); return { day: postDay(post), ref: '', title: t.title, body: t.body }; }
+    var day = m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2), rest = m[4].trim(), ref = '', title = rest;
+    var b = rest.match(/^(.*?)\s*[<«《“"]\s*(.+?)\s*[>»》”"]\s*$/);
+    if (b) { ref = b[1].trim(); title = b[2].trim(); }
+    else { var r = rest.match(REF); if (r && r[2]) { ref = r[1].trim(); title = r[2].trim(); } }
+    return { day: day, ref: ref, title: title || 'Cell guide', body: body };
+  }
+  function guideHead(box, parts) {
+    box.appendChild(pair(el('p', 'when svc-date'),
+      fmtDay(parts.day, 'en-US', { weekday: 'long', month: 'short', day: 'numeric' }),
+      fmtDay(parts.day, 'ko-KR', { month: 'long', day: 'numeric', weekday: 'long' })));
+    if (parts.ref) box.appendChild(el('p', 'ref', parts.ref));
+    box.appendChild(el('h3', 'title', parts.title));
+  }
+  // Until the channel has posts, the placeholders written into the page stay.
   function renderCell(posts) {
     if (!posts.length) return;
     var latestBox = document.getElementById('cell-latest'), past = document.getElementById('cell-past'), home = document.getElementById('home-cell');
-    var first = titleOf(posts[0]);
-    [latestBox, home].forEach(function (box) {
-      if (!box) return;
-      box.textContent = '';
-      box.appendChild(el('p', 'when svc-date', mmdd(postDay(posts[0]))));
-      box.appendChild(el('h3', 'title', first.title));
-      box.appendChild(postBody(posts[0], box === home ? '' : first.body));
-    });
+    var when = document.getElementById('cell-when'), parts = guideParts(posts[0]);
+    if (when) when.textContent = mmdd(parts.day);
+    if (home) {
+      home.textContent = '';
+      guideHead(home, parts);
+      var acts = el('div', 'acts'), a = pair(el('a', 'btn'), 'Open the guide', '나눔지 열기');
+      a.href = '#cell'; acts.appendChild(a); home.appendChild(acts);
+    }
+    if (latestBox) {
+      latestBox.textContent = '';
+      guideHead(latestBox, parts);
+      if (parts.body) latestBox.appendChild(guide(parts.body));
+      latestBox.appendChild(postBody(posts[0], ''));
+    }
     if (past) {
-      var holder = el('div'); postList(holder, posts.slice(1));
-      past.replaceWith(holder); holder.id = 'cell-past';
-      [].forEach.call(holder.querySelectorAll('details'), function (d) { d.open = false; });
+      var holder = el('div');
+      holder.id = 'cell-past';
+      posts.slice(1).forEach(function (post) {
+        var p2 = guideParts(post), d = el('details', 'item'), s = el('summary'), mid = el('span', 't', p2.title);
+        s.appendChild(el('span', 'd', mmdd(p2.day)));
+        if (p2.ref) { mid.appendChild(el('br')); mid.appendChild(el('span', 's g', p2.ref)); }
+        s.appendChild(mid);
+        d.appendChild(s);
+        if (p2.body) d.appendChild(guide(p2.body));
+        d.appendChild(postBody(post, ''));
+        holder.appendChild(d);
+      });
+      if (!holder.childNodes.length) holder.appendChild(pair(el('p', 'note'), 'Earlier guides will collect here.', '지난 나눔지가 여기에 쌓입니다.'));
+      past.replaceWith(holder);
     }
   }
 
