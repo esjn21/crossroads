@@ -96,6 +96,11 @@ p{margin:0}
 .nav-row{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;padding:.875rem 0;border-bottom:1px solid var(--rule)}
 .nav-row::after{content:"\203A";color:var(--gold)}
 .nav-row .s{display:block;font-weight:400}
+.quick{display:grid;grid-template-columns:repeat(4,1fr);gap:.375rem;margin-top:1rem}
+.ql{display:flex;align-items:center;justify-content:center;min-height:2.5rem;padding:0 .25rem;border:1px solid var(--rule);border-radius:2px;color:var(--paper);font-weight:700;font-size:.8125rem;white-space:nowrap}
+@media (max-width:359px){.ql{font-size:.75rem}}
+.ql.first{border-color:var(--gold);color:var(--gold)}
+.ql:active{background:var(--lift)}
 </style>
 
 <!-- HOME -->
@@ -103,6 +108,12 @@ p{margin:0}
   <p class="when"><span class="en">Dec 14 to 20, 2026</span><span class="ko">2026년 12월 14일부터 20일</span></p>
   <h1><span class="en">This week at Crossroads</span><span class="ko">이번 주 Crossroads</span></h1>
   <p class="lede"><span class="en">Sundays at 1:00 PM. Library, 2nd floor.</span><span class="ko">매주 주일 오후 1시. 2층 도서관.</span></p>
+  <nav class="quick" aria-label="Crossroads elsewhere">
+    <a class="ql first" data-link="instagram">Instagram</a>
+    <a class="ql" data-link="discord">Discord</a>
+    <a class="ql" data-link="youtube">YouTube</a>
+    <a class="ql" data-link="resources"><span class="en">Resources</span><span class="ko">자료실</span></a>
+  </nav>
 
   <div class="sec">
     <div class="sec-h">
@@ -335,6 +346,14 @@ details .body{padding-left:3.75rem}
     <a class="nav-row" href="#serve"><span class="t"><span class="en">Serve on a team</span><span class="ko">팀에서 섬기기</span><span class="s"><span class="en">Five teams</span><span class="ko">다섯 팀</span></span></span></a>
     <a class="nav-row" href="#install"><span class="t"><span class="en">Install and notifications</span><span class="ko">설치와 알림</span><span class="s"><span class="en">Add CR to your Home Screen</span><span class="ko">홈 화면에 CR 추가하기</span></span></span></a>
   </div>
+  <div class="sec">
+    <div class="sec-h"><h2><span class="en">Links</span><span class="ko">바로가기</span></h2></div>
+    <a class="nav-row" data-link="instagram"><span class="t">Instagram<span class="s"><span class="en">Photos and news from CR</span><span class="ko">CR 사진과 소식</span></span></span></a>
+    <a class="nav-row" data-link="resources"><span class="t"><span class="en">Resources</span><span class="ko">자료실</span><span class="s"><span class="en">Shared files on Google Drive</span><span class="ko">Google Drive 공유 자료</span></span></span></a>
+    <a class="nav-row" data-link="website"><span class="t"><span class="en">Pilgrim Community Church</span><span class="ko">필그림 교회 홈페이지</span><span class="s"><span class="en">The church's official website, in Korean</span><span class="ko">교회 공식 홈페이지 (한국어)</span></span></span></a>
+    <a class="nav-row" data-link="youtube"><span class="t">YouTube<span class="s"><span class="en">Sunday services</span><span class="ko">주일 예배 영상</span></span></span></a>
+    <a class="nav-row" data-link="discord"><span class="t">Discord<span class="s"><span class="en">Join the CR server</span><span class="ko">CR 서버 참여하기</span></span></span></a>
+  </div>
 </section>
 
 <!-- ABOUT -->
@@ -519,7 +538,7 @@ details .body{padding-left:3.75rem}
 .tabs a.on{color:var(--gold)}
 .tabs svg{width:1.375rem;height:1.375rem;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 </style>
-<div class="toast" id="toast" role="status" aria-live="polite"><span class="en">This link connects when the app goes live.</span><span class="ko">앱이 실제로 열리면 연결되는 링크입니다.</span></div>
+<div class="toast" id="toast" role="status" aria-live="polite"><span class="en">This link will be connected soon.</span><span class="ko">곧 연결될 링크입니다.</span></div>
 <nav class="tabs" aria-label="Sections">
   <a href="#home" class="on" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg><span><span class="en">Home</span><span class="ko">홈</span></span></a>
   <a href="#sunday"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9.5v5l4.5-2.5z"/></svg><span><span class="en">Sunday</span><span class="ko">주일</span></span></a>
@@ -729,6 +748,21 @@ details .body{padding-left:3.75rem}
   } else {
     drawPush();
   }
+
+  // Outside links, kept in one place. An empty address means "not connected yet":
+  // the link then shows a short note instead of opening.
+  var LINKS = {
+    instagram: '',   // CR Instagram
+    resources: '',   // Resources folder on Google Drive
+    website: '',     // Pilgrim Community Church official website (Korean)
+    youtube: 'https://www.youtube.com/@PilgrimCCCrossroadsxBlvd',
+    discord: 'https://discord.gg/EEr5Ud58QR'
+  };
+  [].forEach.call(document.querySelectorAll('[data-link]'), function (a) {
+    var url = LINKS[a.getAttribute('data-link')];
+    if (url) { a.href = url; a.target = '_blank'; a.rel = 'noopener'; }
+    else { a.href = '#'; a.setAttribute('data-todo', ''); }
+  });
 
   // Links that are not connected yet say so.
   var toast = document.getElementById('toast'), timer;

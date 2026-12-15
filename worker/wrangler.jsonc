@@ -20,6 +20,9 @@
     // Sites allowed to read this API from a browser, separated by commas.
     "ALLOWED_ORIGINS": "https://esjn21.github.io",
 
+    // Changing this value sends one test notification to every phone that has Announcements on.
+    "TEST_PUSH": "2026-12-15-a",
+
     // Discord channels shown in the app.
     // Left: the section of the app. Right: the channel's name in Discord, without the #.
     // An empty value means that section is not connected yet.

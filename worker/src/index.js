@@ -4,7 +4,7 @@
 // recent posts. The app reads that copy from /api/feed. /api/status says what is connected.
 // The bot token never leaves Cloudflare: it is a secret named DISCORD_TOKEN, set in the dashboard.
 
-const BUILD = 17;          // raised with each change, so /api/health shows which version is live
+const BUILD = 18;          // raised with each change, so /api/health shows which version is live
 const DISCORD = 'https://discord.com/api/v10';
 const POSTS_PER_CHANNEL = 30;
 const HOUR = 60 * 60 * 1000;
@@ -750,11 +750,23 @@ export async function pushStep(env, sections, now) {
     }
     if (fresh.length) state.seen[topic] = [...fresh, ...state.seen[topic]].slice(0, 300);
   }
+  // A one-off test notification for every phone that has Announcements on. It goes out once each time
+  // the TEST_PUSH value in wrangler.jsonc changes, and it does not wait for the morning.
+  const test = String(env.TEST_PUSH || '').trim();
+  if (test && !(state.seen.test || []).includes(test)) {
+    state.seen.test = [test, ...(state.seen.test || [])].slice(0, 20);
+    state.notices.unshift({
+      id: `test:${test}`, topic: 'news', urgent: true, at: new Date(now).toISOString(), released: null, url: '#install',
+      en: { t: 'Test notification', b: 'Sent from the Crossroads server. Notifications are working.' },
+      ko: { t: '테스트 알림', b: 'Crossroads 서버에서 보낸 테스트입니다. 알림이 잘 작동합니다.' },
+    });
+  }
   state.notices = state.notices.filter((n) => now - Date.parse(n.at) < NOTICE_KEEP).slice(0, 20);
 
   if (!state.batch) {
-    const waiting = state.notices.filter((n) => !n.released);
-    if (waiting.length && !isQuiet(now)) {
+    const quiet = isQuiet(now);
+    const waiting = state.notices.filter((n) => !n.released && (n.urgent || !quiet));
+    if (waiting.length) {
       for (const n of waiting) n.released = new Date(now).toISOString();
       state.batch = { topics: [...new Set(waiting.map((n) => n.topic))], at: now, cursor: '', sent: 0, gone: 0, failed: 0 };
     }
@@ -938,6 +950,14 @@ export default {
     if (url.pathname === '/' || url.pathname === '/api/health' || url.pathname === '/api/status') {
       const saved = await readJson(env, 'status', null);
       const push = await readJson(env, 'push', null);
+      // How many phones have notifications on, and for what. No addresses.
+      const phones = { total: 0, news: 0, sunday: 0, praise: 0, cell: 0 };
+      try {
+        for (const entry of (await env.STORE.list({ prefix: 'sub:', limit: 1000 })).keys) {
+          phones.total++;
+          for (const topic of PUSH_TOPICS) if (String((entry.metadata || {}).t || '').includes(topic[0])) phones[topic]++;
+        }
+      } catch { /* the count is only for information */ }
       return json({
         ok: true,
         service: 'crossroads-api',
@@ -951,6 +971,7 @@ export default {
         lastChange: saved ? saved.changedAt : null,
         discord: saved ? saved.status : null,
         push: push ? {
+          phones,
           quietNow: isQuiet(Date.now()),
           waiting: (push.notices || []).filter((n) => !n.released).length,
           sending: push.batch ? { topics: push.batch.topics, sent: push.batch.sent } : null,
