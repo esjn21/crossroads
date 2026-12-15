@@ -48,9 +48,35 @@ export function wantedChannels(env) {
 
 // ---------- Discord ----------
 
+// The bot token. The secret should be named DISCORD_TOKEN, but close spellings are accepted
+// (discord_token, Discord Bot Token, BOT_TOKEN) and stray spaces around the value are removed.
+export function tokenName(env) {
+  if (typeof env.DISCORD_TOKEN === 'string' && env.DISCORD_TOKEN.trim()) return 'DISCORD_TOKEN';
+  return Object.keys(env).find((k) => typeof env[k] === 'string' && env[k].trim() && /^\s*(discord[\s_-]*)?(bot[\s_-]*)?token\s*$/i.test(k)) || null;
+}
+export function botToken(env) {
+  const name = tokenName(env);
+  return name ? env[name].trim().replace(/^Bot\s+/i, '') : '';
+}
+
+// How many single-letter edits separate two names. Used to suggest a channel when a name is slightly off.
+function distance(a, b) {
+  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = row[0];
+    row[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const keep = row[j];
+      row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = keep;
+    }
+  }
+  return row[b.length];
+}
+
 async function discord(env, path) {
   const res = await fetch(DISCORD + path, {
-    headers: { 'Authorization': `Bot ${env.DISCORD_TOKEN}`, 'User-Agent': 'CrossroadsApp (https://github.com/esjn21/crossroads, 1.0)' },
+    headers: { 'Authorization': `Bot ${botToken(env)}`, 'User-Agent': 'CrossroadsApp (https://github.com/esjn21/crossroads, 1.0)' },
   });
   if (!res.ok) {
     const hint = { 401: 'the bot token is wrong', 403: 'the bot cannot see this', 404: 'not found', 429: 'too many requests' }[res.status] || 'request failed';
@@ -85,8 +111,10 @@ async function resolveChannels(env, wanted) {
       const c = await discord(env, `/channels/${value}`);
       map[section] = { id: c.id, name: c.name, guild: c.guild_id };
     } else {
-      const hit = listed.find((c) => c.name.toLowerCase() === value.toLowerCase());
-      map[section] = hit || { missing: value };
+      const want = value.toLowerCase();
+      const hit = listed.find((c) => c.name.toLowerCase() === want);
+      const close = hit ? [] : listed.map((c) => c.name).filter((n) => distance(n.toLowerCase(), want) <= 3).slice(0, 3);
+      map[section] = hit || { missing: value, close };
     }
   }
   await env.STORE.put('channels', JSON.stringify({ sig, at: new Date().toISOString(), map }));
@@ -133,7 +161,7 @@ export async function sync(env) {
   const status = { ok: false, discord: 'not connected', sections: {} };
   const now = Date.now();
   try {
-    if (!env.DISCORD_TOKEN) throw new Error('DISCORD_TOKEN has not been added yet');
+    if (!botToken(env)) throw new Error('DISCORD_TOKEN has not been added yet');
     const wanted = wantedChannels(env);
     if (!wanted.length) {
       // No channels chosen yet: still prove that the token works.
@@ -149,7 +177,8 @@ export async function sync(env) {
     for (const [section] of wanted) {
       const channel = channels[section];
       if (!channel || channel.missing) {
-        status.sections[section] = { error: `No channel named "${channel ? channel.missing : section}" that the bot can see` };
+        const close = channel && channel.close && channel.close.length ? `. Close names: ${channel.close.join(', ')}` : '';
+        status.sections[section] = { error: `No channel named "${channel ? channel.missing : section}" in the server${close}` };
         sections[section] = (old.sections || {})[section] || [];
         failed = true;
         continue;
@@ -201,7 +230,9 @@ export default {
         ok: true,
         service: 'crossroads-api',
         stage: 'Discord reader',
-        tokenAdded: Boolean(env.DISCORD_TOKEN),
+        tokenAdded: Boolean(botToken(env)),
+        tokenFoundAs: tokenName(env),
+        settingNames: Object.keys(env).filter((k) => typeof env[k] === 'string'),
         channelsChosen: Object.fromEntries(wantedChannels(env)),
         lastCheck: await env.STORE.get('heartbeat'),
         lastChange: saved ? saved.changedAt : null,
