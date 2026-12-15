@@ -25,6 +25,18 @@ const FORUM_TITLE_RULES = {
   cell: /^\s*\d{4}[\/.\-]\d{1,2}[\/.\-]\d{1,2}(\s|$)/,
 };
 
+// Announcements are tidied by an AI model into a steady shape: a short title, a one or two sentence
+// summary in English and Korean, and the date, place, cost, deadline and links when the post has them.
+// Each post is sent to the model once (and again only if the post is edited). The original always stays.
+const AI_SECTIONS = ['announcements'];
+const AI_MODELS = ['@cf/google/gemma-4-26b-a4b-it', '@cf/zai-org/glm-4.7-flash'];
+const AI_VERSION = 1;      // raise this to have every post tidied again
+const AI_PER_RUN = 3;      // posts sent to the model per minute
+const AI_TRIES = 3;
+// Announcements older than this are left out, though the newest few always stay.
+const NEWS_DAYS = 45;
+const NEWS_MINIMUM = 5;
+
 // ---------- small helpers ----------
 
 function corsHeaders(origin) {
@@ -138,6 +150,11 @@ async function resolveChannels(env, wanted) {
   return map;
 }
 
+// Phone numbers and e-mail addresses are not passed on, wherever they appear.
+const PHONE = /(?:\+?1[\s.-]?)?(?:\(\d{3}\)\s?|\b\d{3}[\s.-])\d{3}[\s.-]\d{4}\b/g;
+const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
+const scrub = (s) => String(s || '').replace(PHONE, '(number on Discord)').replace(EMAIL, '(email on Discord)');
+
 // Discord writes mentions and custom emoji as codes. Members' names never leave Discord:
 // mentions of people, roles and @everyone are removed, and other codes are made readable.
 export function tidyText(message) {
@@ -146,6 +163,8 @@ export function tidyText(message) {
     .replace(/@(everyone|here)\b/g, '')
     .replace(/<#\d+>/g, '#channel')
     .replace(/<a?:(\w+):\d+>/g, ':$1:')
+    .replace(PHONE, '(number on Discord)')
+    .replace(EMAIL, '(email on Discord)')
     .replace(/[ \t]{2,}/g, ' ')
     .replace(/ +([,.!?])/g, '$1')
     .replace(/^[ \t]+$/gm, '')
@@ -256,6 +275,169 @@ async function readForum(env, channel, earlier, refreshAll, titleRule) {
   return posts;
 }
 
+// ---------- AI tidy-up of announcements ----------
+
+const AI_SYSTEM = `You edit announcements for the app of Crossroads (CR), a church young adult group in Toronto.
+Turn ONE Discord post into clean bulletin items and answer with JSON only.
+
+Rules:
+- One item per separate announcement. A weekly digest with numbered entries becomes one item per entry. A short single message is one item.
+- title_en: 2 to 6 words, a plain noun phrase such as "Christmas Party RSVP". No emoji, no date, no exclamation mark.
+- title_ko: the natural Korean for the same title.
+- summary_en: one or two plain sentences with what a member needs to know or do. Do not repeat the title.
+- summary_ko: the same in natural, polite Korean. If the post already says it in Korean, keep its wording.
+- when, where, cost, deadline: copy what the post says, short and in English, for example "Dec 26, 6 PM". Use "" when the post does not say. Never work out a date, year or weekday that is not written in the post.
+- links: each web address in the post that belongs to the item, copied exactly, with a short action label in both languages such as "RSVP form" and "참석 신청". Never invent an address.
+- Leave out greetings, emoji, mentions, phone numbers and e-mail addresses.
+- Use only what the post says. If the post has nothing a member could use, answer {"items": []}.
+
+Answer shape:
+{"items":[{"title_en":"","title_ko":"","summary_en":"","summary_ko":"","when":"","where":"","cost":"","deadline":"","links":[{"label_en":"","label_ko":"","url":""}]}]}`;
+
+const AI_SCHEMA = {
+  type: 'object',
+  properties: {
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          title_en: { type: 'string' }, title_ko: { type: 'string' },
+          summary_en: { type: 'string' }, summary_ko: { type: 'string' },
+          when: { type: 'string' }, where: { type: 'string' }, cost: { type: 'string' }, deadline: { type: 'string' },
+          links: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { label_en: { type: 'string' }, label_ko: { type: 'string' }, url: { type: 'string' } },
+              required: ['label_en', 'label_ko', 'url'],
+            },
+          },
+        },
+        required: ['title_en', 'title_ko', 'summary_en', 'summary_ko', 'when', 'where', 'cost', 'deadline', 'links'],
+      },
+    },
+  },
+  required: ['items'],
+};
+
+// Models answer in a few different envelopes. Pull the text out of whichever one came back.
+function aiText(result) {
+  if (!result) return '';
+  if (typeof result === 'string') return result;
+  if (result.response !== undefined && result.response !== null) return typeof result.response === 'string' ? result.response : JSON.stringify(result.response);
+  const message = result.choices && result.choices[0] && result.choices[0].message;
+  if (message) return typeof message.content === 'string' ? message.content : JSON.stringify(message.parsed || message.content || '');
+  if (typeof result.output_text === 'string') return result.output_text;
+  return JSON.stringify(result);
+}
+export function looseJson(text) {
+  const cleaned = String(text).replace(/<think>[\s\S]*?<\/think>/g, '');
+  try { return JSON.parse(cleaned); } catch { /* fall through */ }
+  const a = cleaned.indexOf('{'), b = cleaned.lastIndexOf('}');
+  if (a >= 0 && b > a) { try { return JSON.parse(cleaned.slice(a, b + 1)); } catch { /* not JSON */ } }
+  return null;
+}
+
+const short = (value, max) => scrub(String(value == null ? '' : value)).replace(/\s+/g, ' ').trim().slice(0, max);
+
+// Keeps only what can be trusted from the model's answer: plain strings of sensible length,
+// and links whose address really is in the post.
+export function cleanItems(items, post) {
+  const known = new Set();
+  for (const l of post.links || []) known.add(l.url);
+  for (const m of String(post.text).matchAll(/https?:\/\/[^\s<>)\]]+/g)) known.add(m[0].replace(/[.,!?]+$/, ''));
+  const out = [];
+  for (const raw of Array.isArray(items) ? items.slice(0, 8) : []) {
+    if (!raw || typeof raw !== 'object') continue;
+    const item = {
+      title_en: short(raw.title_en, 80).replace(/[!.]+$/, ''),
+      title_ko: short(raw.title_ko, 80).replace(/[!.]+$/, ''),
+      summary_en: short(raw.summary_en, 420),
+      summary_ko: short(raw.summary_ko, 420),
+      when: short(raw.when, 90), where: short(raw.where, 90), cost: short(raw.cost, 90), deadline: short(raw.deadline, 90),
+      links: [],
+    };
+    if (!item.title_en) continue;
+    if (!item.title_ko) item.title_ko = item.title_en;
+    for (const l of Array.isArray(raw.links) ? raw.links : []) {
+      const url = String((l && l.url) || '').trim().replace(/[.,!?]+$/, '');
+      if (!known.has(url) || item.links.some((x) => x.url === url) || item.links.length >= 3) continue;
+      item.links.push({ url, label_en: short(l.label_en, 40) || 'Open link', label_ko: short(l.label_ko, 40) || short(l.label_en, 40) || '링크 열기' });
+    }
+    out.push(item);
+  }
+  return out;
+}
+
+async function askModel(env, post) {
+  const posted = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', dateStyle: 'full' }).format(new Date(post.at));
+  const titles = (post.links || []).filter((l) => l.title).map((l) => `- ${l.url} is titled "${l.title}"`).join('\n');
+  const user = `Posted on ${posted} (Toronto).\n${titles ? 'Link titles:\n' + titles + '\n' : ''}\nPOST:\n${post.text}`;
+  const messages = [{ role: 'system', content: AI_SYSTEM }, { role: 'user', content: user }];
+  let problem = '';
+  for (const model of AI_MODELS) {
+    // First with a strict answer format; if the model refuses that option, once more without it.
+    for (const strict of [true, false]) {
+      try {
+        const request = { messages, max_tokens: 1500, temperature: 0.2 };
+        if (strict) request.response_format = { type: 'json_schema', json_schema: AI_SCHEMA };
+        const parsed = looseJson(aiText(await env.AI.run(model, request)));
+        if (parsed && Array.isArray(parsed.items)) return { model, items: cleanItems(parsed.items, post) };
+        problem = `${model}: answer could not be read`;
+      } catch (err) {
+        problem = `${model}: ${String((err && err.message) || err).slice(0, 140)}`;
+      }
+    }
+  }
+  throw new Error(problem);
+}
+
+// Two posts often repeat one announcement (each weekly digest lists the Christmas party again).
+// The newest wording is kept; older repeats are marked so the app can leave them out.
+const titleKey = (title) => String(title).toLowerCase().replace(/[^a-z0-9\s]/g, ' ').split(/\s+/)
+  .map((w) => w.replace(/ies$/, 'y').replace(/s$/, '')).filter((w) => w && !['the', 'a', 'an', 'for', 'of', 'and', 'to', 'with', 'our'].includes(w)).join(' ');
+export function markRepeats(posts) {
+  const seen = new Set();
+  for (const post of posts) {
+    for (const item of post.items || []) {
+      const key = titleKey(item.title_en);
+      if (key && seen.has(key)) item.repeat = true; else { delete item.repeat; seen.add(key); }
+    }
+  }
+}
+
+// Attaches tidied items to posts, asking the model only for posts it has not seen in this form.
+async function tidyPosts(env, posts, report) {
+  const saved = await readJson(env, 'ai', {});
+  const next = {};
+  let asked = 0, waiting = 0, done = 0, changed = false;
+  for (const post of posts) {
+    let entry = saved[post.id];
+    if (!entry || entry.v !== AI_VERSION || entry.e !== (post.edited || '')) { entry = { v: AI_VERSION, e: post.edited || '', tries: 0, items: null }; changed = true; }
+    if (entry.items === null && entry.tries < AI_TRIES && env.AI) {
+      if (asked < AI_PER_RUN) {
+        asked++; entry.tries++; changed = true;
+        try {
+          const answer = await askModel(env, post);
+          entry.items = answer.items;
+          entry.model = answer.model;
+        } catch (err) {
+          report.problem = err.message;
+        }
+      } else {
+        waiting++;
+      }
+    }
+    if (entry.items) { post.items = entry.items.map((item) => ({ ...item })); done++; if (entry.model) report.model = entry.model; }
+    next[post.id] = entry;
+  }
+  if (changed || Object.keys(saved).length !== Object.keys(next).length) await env.STORE.put('ai', JSON.stringify(next));
+  markRepeats(posts);
+  report.tidied = done; report.waiting = waiting;
+  if (!env.AI) report.problem = 'AI is not switched on for this server';
+}
+
 // Attachment links carry a signature that changes over time. Ignore it when asking "did anything change?".
 function fingerprint(sections) {
   return JSON.stringify(sections, (key, value) => (key === 'url' && typeof value === 'string' ? value.split('?')[0] : value));
@@ -305,8 +487,16 @@ export async function sync(env) {
           for (const m of messages) posts.push(await inlineTextFiles(toPost(m, channel), earlier.get(m.id)));
         }
         // A post with nothing left to show (for example, one that only tagged someone) is dropped.
-        sections[section] = posts.filter((post) => post.title || post.text || post.files.length || post.links.length);
-        status.sections[section] = { channel: channel.name, kind: forum ? 'forum' : 'chat', posts: sections[section].length };
+        posts = posts.filter((post) => post.title || post.text || post.files.length || post.links.length);
+        status.sections[section] = { channel: channel.name, kind: forum ? 'forum' : 'chat', posts: posts.length };
+        if (AI_SECTIONS.includes(section)) {
+          const cutoff = now - NEWS_DAYS * 24 * HOUR;
+          posts = posts.filter((post, i) => i < NEWS_MINIMUM || Date.parse(post.at) >= cutoff);
+          status.sections[section].posts = posts.length;
+          status.sections[section].ai = {};
+          await tidyPosts(env, posts, status.sections[section].ai);
+        }
+        sections[section] = posts;
       } catch (err) {
         status.sections[section] = { channel: channel.name, error: err.message };
         sections[section] = (old.sections || {})[section] || [];

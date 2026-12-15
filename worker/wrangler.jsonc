@@ -13,6 +13,9 @@
   // Where the copy of the posts is kept. Cloudflare creates it on the first deploy.
   "kv_namespaces": [{ "binding": "STORE" }],
 
+  // Cloudflare's built-in AI, used to tidy announcements into a steady format.
+  "ai": { "binding": "AI" },
+
   "vars": {
     // Sites allowed to read this API from a browser, separated by commas.
     "ALLOWED_ORIGINS": "https://esjn21.github.io",
