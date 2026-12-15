@@ -4,7 +4,7 @@
 // recent posts. The app reads that copy from /api/feed. /api/status says what is connected.
 // The bot token never leaves Cloudflare: it is a secret named DISCORD_TOKEN, set in the dashboard.
 
-const BUILD = 16;          // raised with each change, so /api/health shows which version is live
+const BUILD = 17;          // raised with each change, so /api/health shows which version is live
 const DISCORD = 'https://discord.com/api/v10';
 const POSTS_PER_CHANNEL = 30;
 const HOUR = 60 * 60 * 1000;
@@ -33,7 +33,7 @@ const AI_SECTIONS = ['announcements'];
 const AI_MODELS = ['@cf/google/gemma-4-26b-a4b-it', '@cf/zai-org/glm-4.7-flash'];
 const AI_VERSION = 4;      // raise this to have every post tidied again
 const AI_PER_RUN = 2;      // posts sent to the model per minute
-const AI_TRIES = 3;        // after that a post is tried once more a day
+const AI_TRIES = 2;        // after that a post is tried once more a day
 // Only the last three months of announcements are shared and tidied, though the newest few always stay.
 const NEWS_DAYS = 92;
 const NEWS_MINIMUM = 5;
