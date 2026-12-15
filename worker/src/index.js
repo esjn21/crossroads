@@ -13,6 +13,11 @@ const JOINED_SECTIONS = ['cell'];
 const JOIN_WINDOW = 10 * 60 * 1000;
 // Discord turns an over-long message into a text file. Files like that are read and shown as text.
 const TEXT_FILE_LIMIT = 200 * 1024;
+// A forum channel holds posts, each with a title and its own thread of messages.
+const FORUM_TYPES = [15, 16];
+const FORUM_POSTS = 20;
+// The newest forum posts are re-read every minute so that edits show up; older ones only when they change.
+const FRESH_FORUM_POSTS = 3;
 
 // ---------- small helpers ----------
 
@@ -95,7 +100,7 @@ async function discord(env, path) {
 
 // Turns the configured names or ids into { section: { id, name, guild } }. Kept for six hours.
 async function resolveChannels(env, wanted) {
-  const sig = JSON.stringify(wanted);
+  const sig = 'v2:' + JSON.stringify(wanted);
   const saved = await readJson(env, 'channels', null);
   if (saved && saved.sig === sig && Date.now() - Date.parse(saved.at) < 6 * HOUR) return saved.map;
 
@@ -110,12 +115,12 @@ async function resolveChannels(env, wanted) {
       if (guilds.length > 1) throw new Error('The bot is in more than one server, so GUILD_ID must be set');
       guildId = guilds[0].id;
     }
-    listed = (await discord(env, `/guilds/${guildId}/channels`)).map((c) => ({ id: c.id, name: c.name, guild: guildId }));
+    listed = (await discord(env, `/guilds/${guildId}/channels`)).map((c) => ({ id: c.id, name: c.name, guild: guildId, type: c.type }));
   }
   for (const [section, value] of wanted) {
     if (/^\d{16,21}$/.test(value)) {
       const c = await discord(env, `/channels/${value}`);
-      map[section] = { id: c.id, name: c.name, guild: c.guild_id };
+      map[section] = { id: c.id, name: c.name, guild: c.guild_id, type: c.type };
     } else {
       const want = value.toLowerCase();
       const hit = listed.find((c) => c.name.toLowerCase() === want);
@@ -209,6 +214,39 @@ async function inlineTextFiles(post, before) {
   };
 }
 
+// Reads a forum channel: one post per thread, newest first. The post is the title plus everything
+// its author wrote in the thread; replies from other people are left out.
+async function readForum(env, channel, earlier, refreshAll) {
+  const active = await discord(env, `/guilds/${channel.guild}/threads/active`);
+  let threads = (active.threads || []).filter((t) => t.parent_id === channel.id);
+  try {
+    const archived = await discord(env, `/channels/${channel.id}/threads/archived/public?limit=25`);
+    threads = threads.concat(archived.threads || []);
+  } catch { /* older, archived posts are skipped when the bot may not list them */ }
+  threads.sort((a, b) => (BigInt(b.id) > BigInt(a.id) ? 1 : -1));
+  const posts = [];
+  for (const [i, thread] of threads.slice(0, FORUM_POSTS).entries()) {
+    const before = earlier.get(thread.id);
+    if (before && !refreshAll && i >= FRESH_FORUM_POSTS && before.last === thread.last_message_id) { posts.push(before); continue; }
+    const messages = await discord(env, `/channels/${thread.id}/messages?limit=50`);
+    const own = messages.filter((m) => (m.type === 0 || m.type === 19) && m.author && m.author.id === thread.owner_id).reverse();
+    if (!own.length) continue;
+    const post = toPost({
+      ...own[0],
+      id: thread.id,
+      content: own.map((m) => m.content).filter(Boolean).join('\n\n'),
+      attachments: own.flatMap((m) => m.attachments || []),
+      embeds: own.flatMap((m) => m.embeds || []),
+      edited_timestamp: own.map((m) => m.edited_timestamp).filter(Boolean).sort().pop() || null,
+    }, channel);
+    post.title = String(thread.name || '').trim();
+    post.last = thread.last_message_id || null;
+    post.url = `https://discord.com/channels/${channel.guild}/${thread.id}`;
+    posts.push(await inlineTextFiles(post, before));
+  }
+  return posts;
+}
+
 // Attachment links carry a signature that changes over time. Ignore it when asking "did anything change?".
 function fingerprint(sections) {
   return JSON.stringify(sections, (key, value) => (key === 'url' && typeof value === 'string' ? value.split('?')[0] : value));
@@ -231,6 +269,8 @@ export async function sync(env) {
     const channels = await resolveChannels(env, wanted);
     status.discord = 'connected';
     const old = await readJson(env, 'feed', { sections: {} });
+    // Everything is re-read every six hours so that file links stay fresh.
+    const stale = !old.savedAt || now - Date.parse(old.savedAt) > 6 * HOUR;
     const sections = {};
     let failed = false;
     for (const [section] of wanted) {
@@ -243,24 +283,28 @@ export async function sync(env) {
         continue;
       }
       try {
-        let messages = await discord(env, `/channels/${channel.id}/messages?limit=${POSTS_PER_CHANNEL}`);
-        // 0 is a normal message and 19 is a reply. Joins, pins and other system notes are skipped.
-        messages = messages.filter((m) => m.type === 0 || m.type === 19);
-        if (JOINED_SECTIONS.includes(section)) messages = joinRuns(messages);
         const earlier = new Map(((old.sections || {})[section] || []).map((post) => [post.id, post]));
-        const posts = [];
-        for (const m of messages) posts.push(await inlineTextFiles(toPost(m, channel), earlier.get(m.id)));
+        const forum = FORUM_TYPES.includes(channel.type);
+        let posts = [];
+        if (forum) {
+          posts = await readForum(env, channel, earlier, stale);
+        } else {
+          let messages = await discord(env, `/channels/${channel.id}/messages?limit=${POSTS_PER_CHANNEL}`);
+          // 0 is a normal message and 19 is a reply. Joins, pins and other system notes are skipped.
+          messages = messages.filter((m) => m.type === 0 || m.type === 19);
+          if (JOINED_SECTIONS.includes(section)) messages = joinRuns(messages);
+          for (const m of messages) posts.push(await inlineTextFiles(toPost(m, channel), earlier.get(m.id)));
+        }
         // A post with nothing left to show (for example, one that only tagged someone) is dropped.
-        sections[section] = posts.filter((post) => post.text || post.files.length || post.links.length);
-        status.sections[section] = { channel: channel.name, posts: sections[section].length };
+        sections[section] = posts.filter((post) => post.title || post.text || post.files.length || post.links.length);
+        status.sections[section] = { channel: channel.name, kind: forum ? 'forum' : 'chat', posts: sections[section].length };
       } catch (err) {
         status.sections[section] = { channel: channel.name, error: err.message };
         sections[section] = (old.sections || {})[section] || [];
         failed = true;
       }
     }
-    // Save when something changed, or every six hours so that file links stay fresh.
-    const stale = !old.savedAt || now - Date.parse(old.savedAt) > 6 * HOUR;
+    // Save when something changed, or on the six-hour refresh.
     if (stale || fingerprint(sections) !== fingerprint(old.sections || {})) {
       await env.STORE.put('feed', JSON.stringify({ savedAt: new Date(now).toISOString(), sections }));
     }
