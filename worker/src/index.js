@@ -4,7 +4,7 @@
 // recent posts. The app reads that copy from /api/feed. /api/status says what is connected.
 // The bot token never leaves Cloudflare: it is a secret named DISCORD_TOKEN, set in the dashboard.
 
-const BUILD = 18;          // raised with each change, so /api/health shows which version is live
+const BUILD = 19;          // raised with each change, so /api/health shows which version is live
 const DISCORD = 'https://discord.com/api/v10';
 const POSTS_PER_CHANNEL = 30;
 const HOUR = 60 * 60 * 1000;
@@ -518,16 +518,17 @@ function keepNames(titleEn, titleKo) {
 // Attaches the tidied items that are already saved, and lists the posts that still need the model.
 // This part is quick. Asking the model is slow, so it happens at the very end of a run (askPending),
 // after the feed has been saved: a new post shows up at once and its tidy version a minute or two later.
-// Cloudflare gives a free daily allowance for its AI. When it runs out, tidying pauses until it
-// resets (midnight UTC) and then carries on by itself. Posts simply show as written meanwhile.
-const AI_USED_UP = /4006|daily free allocation|neurons/i;
-const nextReset = (now) => (Math.floor(now / (24 * HOUR)) + 1) * 24 * HOUR + 5 * 60 * 1000;
+// Cloudflare gives a free daily allowance for its AI. When it runs out, tidying pauses and tries
+// again every half hour (a refused try costs nothing), so it carries on by itself soon after the
+// allowance comes back. Posts simply show as written meanwhile.
+const AI_USED_UP = /4006|3036|daily free allocation|neurons/i;
+const AI_PAUSE = 30 * 60 * 1000;
 
 function attachTidied(posts, saved, report, now) {
   const next = {}, todo = [];
   let done = 0, failed = 0;
-  const paused = Number(saved._pause) > now;
-  if (paused) next._pause = saved._pause;
+  const paused = Number(saved._pause) > now && Number(saved._pause) - now <= AI_PAUSE;
+  if (paused) { next._pause = saved._pause; next._why = saved._why || ''; }
   for (const post of posts) {
     let entry = saved[post.id];
     if (!entry || entry.v !== AI_VERSION || entry.e !== (post.edited || '')) entry = { v: AI_VERSION, e: post.edited || '', tries: 0, items: null };
@@ -555,7 +556,7 @@ function attachTidied(posts, saved, report, now) {
   if (failed) report.failed = failed;
   if (paused) {
     report.pausedUntil = new Date(saved._pause).toISOString();
-    report.problem = 'The free daily AI allowance is used up. Tidying resumes by itself after it resets.';
+    report.problem = 'The free daily AI allowance is used up. Tidying tries again every half hour and resumes by itself.';
     return { next, todo: [] };
   }
   return { next, todo };
@@ -578,8 +579,9 @@ async function askPending(env, work, now) {
         entry.problem = String((err && err.message) || err).slice(0, 400);
         entry.raw = err && err.raw ? err.raw : '';
         if (AI_USED_UP.test(entry.problem)) {
+          work.next._pause = now + AI_PAUSE;
+          work.next._why = entry.problem;
           entry.tries--; delete entry.problem; delete entry.raw; delete entry.t;
-          work.next._pause = nextReset(now);
           await env.STORE.put('ai', JSON.stringify(work.next));
           break;
         }
@@ -986,7 +988,7 @@ export default {
       const saved = await readJson(env, 'ai', {});
       const entries = Object.entries(saved).filter(([id]) => !id.startsWith('_'));
       const notes = entries.filter(([, e]) => !e.items).map(([id, e]) => ({ id, tries: e.tries, problem: e.problem || '', answer: e.raw || '' }));
-      return json({ version: AI_VERSION, pausedUntil: saved._pause ? new Date(saved._pause).toISOString() : null, tidied: entries.filter(([, e]) => e.items).length, notTidied: notes }, 200, origin);
+      return json({ version: AI_VERSION, pausedUntil: saved._pause ? new Date(saved._pause).toISOString() : null, pausedBecause: saved._why || '', tidied: entries.filter(([, e]) => e.items).length, notTidied: notes }, 200, origin);
     }
     if (url.pathname === '/api/feed') {
       const feed = await env.STORE.get('feed');
