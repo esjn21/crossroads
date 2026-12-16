@@ -835,7 +835,7 @@ details .body{padding-left:3.75rem}
       v.unsure = count[v.day] > 1 && !v.pinned;
       var s = v.own || (v.unsure ? null : byDate[v.day]) || null;
       v.title = s && s.title ? { en: s.title.en || v.raw, ko: s.title.ko || s.title.en || v.raw } : { en: v.raw, ko: v.raw };
-      v.ref = s && s.ref ? { en: s.ref.en || '', ko: s.ref.ko || s.ref.en || '' } : null;
+      v.ref = s && s.ref ? { en: s.ref.en || '', ko: s.ref.ko || koRef(s.ref.en) } : null;
     });
     list.sort(function (a, b) { return a.day < b.day ? 1 : a.day > b.day ? -1 : 0; });
     return list;
@@ -1029,6 +1029,58 @@ details .body{padding-left:3.75rem}
 
   // Announcements arrive tidied by the server: a title, a summary and the facts, in both languages.
   // A post that has not been tidied yet is shown as written.
+  // In Korean, a passage reads "요한복음 3:22-36" and a date reads "12월 26일 오후 6시".
+  // Only these two plain things are converted; everything else stays as it was written.
+  var BOOKS = (function () {
+    var list = 'genesis,gen:창세기|exodus,exod,ex:출애굽기|leviticus,lev:레위기|numbers,num:민수기|deuteronomy,deut,dt:신명기|joshua,josh:여호수아|judges,judg:사사기|ruth:룻기|' +
+      '1 samuel,1 sam:사무엘상|2 samuel,2 sam:사무엘하|1 kings,1 kgs:열왕기상|2 kings,2 kgs:열왕기하|1 chronicles,1 chron,1 chr:역대상|2 chronicles,2 chron,2 chr:역대하|' +
+      'ezra:에스라|nehemiah,neh:느헤미야|esther,esth:에스더|job:욥기|psalms,psalm,psa,ps:시편|proverbs,prov:잠언|ecclesiastes,eccl,ecc:전도서|song of songs,song of solomon,song:아가|' +
+      'isaiah,isa:이사야|jeremiah,jer:예레미야|lamentations,lam:예레미야애가|ezekiel,ezek:에스겔|daniel,dan:다니엘|hosea,hos:호세아|joel:요엘|amos:아모스|obadiah,obad:오바댜|jonah:요나|' +
+      'micah,mic:미가|nahum,nah:나훔|habakkuk,hab:하박국|zephaniah,zeph:스바냐|haggai,hag:학개|zechariah,zech:스가랴|malachi,mal:말라기|' +
+      'matthew,matt,mt:마태복음|mark,mk:마가복음|luke,lk:누가복음|john,jn:요한복음|acts:사도행전|romans,rom:로마서|1 corinthians,1 cor:고린도전서|2 corinthians,2 cor:고린도후서|' +
+      'galatians,gal:갈라디아서|ephesians,eph:에베소서|philippians,phil:빌립보서|colossians,col:골로새서|1 thessalonians,1 thess:데살로니가전서|2 thessalonians,2 thess:데살로니가후서|' +
+      '1 timothy,1 tim:디모데전서|2 timothy,2 tim:디모데후서|titus:디도서|philemon,phlm:빌레몬서|hebrews,heb:히브리서|james,jas:야고보서|1 peter,1 pet:베드로전서|2 peter,2 pet:베드로후서|' +
+      '1 john,1 jn:요한일서|2 john,2 jn:요한이서|3 john,3 jn:요한삼서|jude:유다서|revelation,rev:요한계시록';
+    var map = {};
+    list.split('|').forEach(function (entry) { var a = entry.split(':'); a[0].split(',').forEach(function (name) { map[name] = a[1]; }); });
+    return map;
+  })();
+  function koRef(ref) {
+    return String(ref || '').replace(/((?:[1-3]\s*)?[A-Za-z]+(?:\s+of\s+[A-Za-z]+)?)\.?(?=\s+\d)/g, function (whole, name) {
+      var key = name.toLowerCase().replace(/\s+/g, ' ').replace(/^([1-3])\s*/, '$1 ');
+      return BOOKS[key] || whole;
+    });
+  }
+  var KO_DAYS = { sun: '일요일', mon: '월요일', tue: '화요일', wed: '수요일', thu: '목요일', fri: '금요일', sat: '토요일' };
+  var KO_MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  function koTime(h, m, ap) {
+    var s = (ap.toLowerCase() === 'am' ? '오전 ' : '오후 ') + Number(h) + '시';
+    return m && m !== '00' ? s + ' ' + Number(m) + '분' : s;
+  }
+  function koWhen(text) {
+    var DAY = '(sunday|monday|tuesday|wednesday|thursday|friday|saturday|sun|mon|tues|tue|wed|thurs|thur|thu|fri|sat)';
+    var s = ' ' + String(text || '') + ' ';
+    s = s.replace(/(\d{1,2})(?::(\d{2}))?\s*(?:-|–|to)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/gi, function (w, h1, m1, h2, m2, ap) {
+      return koTime(h1, m1, ap) + '~' + koTime(h2, m2, ap).replace(/^오[전후] /, '');
+    });
+    s = s.replace(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/gi, function (w, h, m, ap) { return koTime(h, m, ap); });
+    s = s.replace(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:\s*(?:-|–|to)\s*(\d{1,2})(?:st|nd|rd|th)?)?/gi, function (w, mon, d1, d2) {
+      return (KO_MONTHS.indexOf(mon.toLowerCase()) + 1) + '월 ' + Number(d1) + '일' + (d2 ? '~' + Number(d2) + '일' : '');
+    });
+    s = s.replace(new RegExp('\\b(?:every|each)\\s+' + DAY + 's?\\b', 'gi'), function (w, d) { return '매주 ' + KO_DAYS[d.slice(0, 3).toLowerCase()]; });
+    s = s.replace(new RegExp('\\b' + DAY + 's?\\b', 'gi'), function (w, d) { return KO_DAYS[d.slice(0, 3).toLowerCase()]; });
+    s = s.replace(/\bstarting\s+(\d+월 \d+일)/gi, '$1부터');
+    s = s.replace(/\bthis\s+(?=[일월화수목금토]요일)/gi, '이번 주 ').replace(/\bnext\s+(?=[일월화수목금토]요일)/gi, '다음 주 ');
+    s = s.replace(/\btomorrow\b/gi, '내일').replace(/\btoday\b/gi, '오늘').replace(/\btonight\b/gi, '오늘 밤');
+    s = s.replace(/\s*@\s*/g, ' ').replace(/\s+at\s+/gi, ' ').replace(/\s+and\s+/gi, ', ');
+    // The weekday follows the date in Korean, and no comma stands before the time.
+    s = s.replace(/([일월화수목금토]요일),?\s*(\d+월 \d+일(?:~\d+일)?)/g, '$2 $1');
+    s = s.replace(/\s*,\s*(?=오[전후] )/g, ' ');
+    s = s.replace(/\s+/g, ' ').replace(/\(\s+/g, '(').replace(/\s+\)/g, ')').trim();
+    // Words still left in English mean this was more than a plain date: it is shown as written.
+    return /[A-Za-z]{2,}/.test(s) ? String(text || '') : s;
+  }
+
   var FACTS = [['when', 'When', '일시'], ['where', 'Where', '장소'], ['cost', 'Cost', '비용'], ['deadline', 'Deadline', '마감']];
   function newsEntries(posts) {
     var out = [], today = torontoDay(new Date());
@@ -1066,7 +1118,9 @@ details .body{padding-left:3.75rem}
       if (!item[f[0]]) return;
       var row = el('div');
       row.appendChild(pair(el('dt'), f[1], f[2]));
-      row.appendChild(el('dd', '', item[f[0]]));
+      // Dates read in Korean when the app is in Korean; places and prices stay as written.
+      if (f[0] === 'when' || f[0] === 'deadline') row.appendChild(pair(el('dd'), item[f[0]], koWhen(item[f[0]])));
+      else row.appendChild(el('dd', '', item[f[0]]));
       facts.appendChild(row);
     });
     if (facts.childNodes.length) card.appendChild(facts);
@@ -1255,7 +1309,7 @@ details .body{padding-left:3.75rem}
     box.appendChild(pair(el('p', 'when svc-date'),
       fmtDay(parts.day, 'en-US', { weekday: 'long', month: 'short', day: 'numeric' }),
       fmtDay(parts.day, 'ko-KR', { month: 'long', day: 'numeric', weekday: 'long' })));
-    if (parts.ref) box.appendChild(el('p', 'ref', parts.ref));
+    if (parts.ref) box.appendChild(pair(el('p', 'ref'), parts.ref, koRef(parts.ref)));
     box.appendChild(el('h3', 'title', parts.title));
   }
   // Until the channel has posts, the placeholders written into the page stay.
@@ -1268,7 +1322,7 @@ details .body{padding-left:3.75rem}
       var g = guideParts(post), names = g.title.split(/\s+\/\s+/);
       if (!g.dated || !g.title) return;
       var ko = names.length === 2 && isKorean(names[1]) ? names[1] : g.title;
-      guideSermons[g.day] = { title: { en: names.length === 2 && isKorean(names[1]) ? names[0] : g.title, ko: ko }, ref: g.ref ? { en: g.ref, ko: g.ref } : null };
+      guideSermons[g.day] = { title: { en: names.length === 2 && isKorean(names[1]) ? names[0] : g.title, ko: ko }, ref: g.ref ? { en: g.ref, ko: koRef(g.ref) } : null };
     });
     drawServices();
     if (when) when.textContent = mmdd(parts.day);
@@ -1290,7 +1344,7 @@ details .body{padding-left:3.75rem}
       posts.slice(1).forEach(function (post) {
         var p2 = guideParts(post), d = el('details', 'item'), s = el('summary'), mid = el('span', 't', p2.title);
         s.appendChild(el('span', 'd', mmdd(p2.day)));
-        if (p2.ref) { mid.appendChild(el('br')); mid.appendChild(el('span', 's g', p2.ref)); }
+        if (p2.ref) { mid.appendChild(el('br')); mid.appendChild(pair(el('span', 's g'), p2.ref, koRef(p2.ref))); }
         s.appendChild(mid);
         d.appendChild(s);
         if (p2.body) d.appendChild(guide(p2.body));
