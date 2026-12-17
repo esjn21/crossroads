@@ -42,7 +42,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
 .app{position:relative;display:flex;flex-direction:column;width:100%;max-width:30rem;height:100%}
 @media (min-width:32rem){.app{border-inline:1px solid var(--rule)}}
 .top{flex:none;display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:calc(.75rem + env(safe-area-inset-top)) 1.25rem .75rem;border-bottom:1px solid var(--rule)}
-.preview{flex:none;margin:0;padding:.375rem 1.25rem;border-bottom:1px solid var(--rule);color:var(--teal);font-size:.75rem}
+.preview{flex:none;margin:0;padding:.375rem 1.25rem;border-bottom:1px solid var(--rule);color:var(--mute);font-size:.75rem}
 .mark{font:400 1.375rem/1 var(--display)}
 .lang{display:flex;gap:.25rem}
 .lang button{color:var(--mute);font-weight:700;font-size:.875rem;line-height:1;padding:.625rem .5rem;border-bottom:2px solid transparent}
@@ -56,7 +56,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:poin
     <button type="button" id="lang-ko" aria-pressed="false">한국어</button>
   </div>
 </header>
-<p class="preview"><span class="en">Preview build. Anything marked Sample is a placeholder.</span><span class="ko">미리보기 버전입니다. 예시 표시가 있는 내용은 실제가 아닙니다.</span></p>
+<p class="preview" id="offline" hidden></p>
 
 <main id="main">
 
@@ -96,6 +96,9 @@ p{margin:0}
 .nav-row{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;padding:.875rem 0;border-bottom:1px solid var(--rule)}
 .nav-row::after{content:"\203A";color:var(--gold)}
 .nav-row .s{display:block;font-weight:400}
+.up .s{display:block;color:var(--mute);font-size:.875rem}
+.up .wd{display:block;color:var(--mute);font-size:.6875rem}
+.up .add{align-self:center;padding:.375rem 0 .375rem .5rem;color:var(--gold);font-size:.8125rem;font-weight:700;white-space:nowrap}
 .quick{display:grid;grid-template-columns:repeat(4,1fr);gap:.375rem;margin-top:1rem}
 .ql{display:flex;align-items:center;justify-content:center;min-height:2.5rem;padding:0 .25rem;border:1px solid var(--rule);border-radius:2px;color:var(--paper);font-weight:700;font-size:.8125rem;white-space:nowrap}
 @media (max-width:359px){.ql{font-size:.75rem}}
@@ -114,6 +117,14 @@ p{margin:0}
     <a class="ql" data-link="youtube">YouTube</a>
     <a class="ql" data-link="resources"><span class="en">Resources</span><span class="ko">자료실</span></a>
   </nav>
+
+  <div class="sec">
+    <div class="sec-h">
+      <h2><span class="en">Coming up</span><span class="ko">다가오는 일정</span></h2>
+      <a class="go" href="#calendar"><span class="en">Calendar</span><span class="ko">전체 일정</span></a>
+    </div>
+    <ul class="rows up" id="home-up"></ul>
+  </div>
 
   <div class="sec">
     <div class="sec-h">
@@ -344,6 +355,7 @@ details .body{padding-left:3.75rem}
     <a class="nav-row" href="#calendar"><span class="t"><span class="en">Calendar</span><span class="ko">일정</span><span class="s"><span class="en">What is coming up</span><span class="ko">다가오는 일정</span></span></span></a>
     <a class="nav-row" href="#meet"><span class="t"><span class="en">Meet with Pastor Oh</span><span class="ko">목사님과 만나기</span><span class="s"><span class="en">Book a Saturday hour</span><span class="ko">토요일 한 시간 예약</span></span></span></a>
     <a class="nav-row" href="#serve"><span class="t"><span class="en">Serve on a team</span><span class="ko">팀에서 섬기기</span><span class="s"><span class="en">Five teams</span><span class="ko">다섯 팀</span></span></span></a>
+    <a class="nav-row" href="#usage" id="row-usage" hidden><span class="t"><span class="en">App usage</span><span class="ko">사용 현황</span><span class="s"><span class="en">For leaders: how much the app is used</span><span class="ko">리더용: 앱이 얼마나 쓰이는지</span></span></span></a>
     <a class="nav-row" href="#install"><span class="t"><span class="en">Install and notifications</span><span class="ko">설치와 알림</span><span class="s"><span class="en">Add CR to your Home Screen</span><span class="ko">홈 화면에 CR 추가하기</span></span></span></a>
   </div>
   <div class="sec">
@@ -434,16 +446,20 @@ details .body{padding-left:3.75rem}
 <!-- CALENDAR -->
 <section class="view" id="calendar">
   <a class="back" href="#more"><span class="en">More</span><span class="ko">더보기</span></a>
-  <h1><span class="en">Calendar</span><span class="ko">일정</span><span class="tag"><span class="en">Sample</span><span class="ko">예시</span></span></h1>
+  <h1><span class="en">Calendar</span><span class="ko">일정</span></h1>
+  <p class="lede"><span class="en">What is coming up at Crossroads.</span><span class="ko">Crossroads의 다가오는 일정입니다.</span></p>
   <div class="sec">
-    <ul class="rows">
-      <li><span class="d">12/20</span><span><span class="t"><span class="en">Sunday worship</span><span class="ko">주일 예배</span></span><br><span class="s"><span class="en">Sunday</span><span class="ko">주일</span></span></span></li>
-      <li><span class="d">12/27</span><span><span class="t"><span class="en">Last Sunday of the year</span><span class="ko">올해 마지막 주일</span></span><br><span class="s"><span class="en">Sunday</span><span class="ko">주일</span></span></span></li>
-      <li><span class="d">12/31</span><span><span class="t"><span class="en">Year-end prayer night with BLVD</span><span class="ko">BLVD와 함께하는 연말 기도회</span></span><br><span class="s"><span class="en">Thursday</span><span class="ko">목요일</span></span></span></li>
-      <li><span class="d">01/03</span><span><span class="t"><span class="en">First Sunday of 2027</span><span class="ko">2027년 첫 주일</span></span><br><span class="s"><span class="en">Sunday</span><span class="ko">주일</span></span></span></li>
-    </ul>
-    <p class="note"><span class="en">Sample dates. The real list can come from a Discord channel or a Google Calendar.</span><span class="ko">예시 날짜입니다. 실제 일정은 Discord 채널이나 Google 캘린더에서 가져올 수 있습니다.</span></p>
+    <ul class="rows up" id="cal-list"></ul>
+    <p class="note"><span class="en">Dates come from the announcements. Tap + Calendar to put one in your own calendar.</span><span class="ko">일정은 공지에서 가져옵니다. + 캘린더를 누르면 내 캘린더에 넣을 수 있습니다.</span></p>
   </div>
+</section>
+
+<!-- USAGE (leaders) -->
+<section class="view" id="usage">
+  <a class="back" href="#more"><span class="en">More</span><span class="ko">더보기</span></a>
+  <h1><span class="en">App usage</span><span class="ko">사용 현황</span></h1>
+  <p class="lede"><span class="en">Counts only. No names, no accounts, nothing that identifies a phone.</span><span class="ko">숫자만 셉니다. 이름이나 계정, 기기를 알아볼 수 있는 정보는 없습니다.</span></p>
+  <div id="usage-body"><p class="note"><span class="en">Loading</span><span class="ko">불러오는 중</span></p></div>
 </section>
 
 <!-- MEET -->
@@ -512,7 +528,7 @@ details .body{padding-left:3.75rem}
     </ol>
   </div>
   <div class="sec" id="notify">
-    <div class="sec-h"><h2><span class="en">Notifications</span><span class="ko">알림</span></h2></div>
+    <div class="sec-h"><h2 id="notify-title"><span class="en">Notifications</span><span class="ko">알림</span></h2></div>
     <p class="note push-msg" id="push-msg"><span class="en">Checking this device</span><span class="ko">기기를 확인하는 중</span></p>
     <div class="acts" id="push-start" hidden><button type="button" class="btn" id="push-on"><span class="en">Turn on notifications</span><span class="ko">알림 켜기</span></button></div>
     <div id="push-panel" hidden>
@@ -520,6 +536,7 @@ details .body{padding-left:3.75rem}
       <label class="sw" for="n-sunday"><span class="t"><span class="en">Sunday video is up</span><span class="ko">주일 예배 영상 업로드</span></span><input type="checkbox" id="n-sunday" checked><span class="knob"></span></label>
       <label class="sw" for="n-praise"><span class="t"><span class="en">This week's praise</span><span class="ko">이번 주 찬양</span></span><input type="checkbox" id="n-praise" checked><span class="knob"></span></label>
       <label class="sw" for="n-cell"><span class="t"><span class="en">This week's sharing guide</span><span class="ko">이번 주 나눔지</span></span><input type="checkbox" id="n-cell" checked><span class="knob"></span></label>
+      <label class="sw" for="n-admin" id="sw-admin" hidden><span class="t"><span class="en">App problems (leaders)</span><span class="ko">앱 문제 알림 (리더용)</span></span><input type="checkbox" id="n-admin"><span class="knob"></span></label>
       <div class="acts"><button type="button" class="btn" id="push-test"><span class="en">Send a test notification</span><span class="ko">테스트 알림 보내기</span></button></div>
       <p class="note" id="push-result" hidden></p>
       <p class="note"><button type="button" class="quiet-btn" id="push-off"><span class="en">Turn off on this device</span><span class="ko">이 기기에서 알림 끄기</span></button></p>
@@ -558,9 +575,26 @@ details .body{padding-left:3.75rem}
   var tabs = [].slice.call(document.querySelectorAll('.tabs a'));
   var tabFor = { home: 'home', news: 'home', sunday: 'sunday', praise: 'praise', cell: 'cell' };
 
+  // Leaders see two extra things: an "App problems" notification switch and the usage screen.
+  // They appear after five quick taps on the Notifications heading, or by opening the app at #leader.
+  var leader = false, ready = false, seenViews = {};
+  try { leader = localStorage.getItem('cr-leader') === '1'; } catch (e) {}
+  function drawLeader() {
+    ['sw-admin', 'row-usage'].forEach(function (id) { var x = document.getElementById(id); if (x) x.hidden = !leader; });
+  }
+  function setLeader(on) {
+    leader = on;
+    try { if (on) localStorage.setItem('cr-leader', '1'); else localStorage.removeItem('cr-leader'); } catch (e) {}
+    drawLeader();
+  }
+  drawLeader();
+
   function show() {
     var h = (location.hash || '').slice(1);
-    if (names.indexOf(h) < 0) h = 'home';
+    if (h === 'leader') { setLeader(true); location.hash = 'install'; return; }
+    if (names.indexOf(h) < 0 || (h === 'usage' && !leader)) h = 'home';
+    seenViews[h] = 1;
+    if (h === 'usage' && ready) loadUsage();
     views.forEach(function (v) { v.classList.toggle('on', v.id === h); });
     var tab = '#' + (tabFor[h] || 'more');
     tabs.forEach(function (a) {
@@ -589,7 +623,7 @@ details .body{padding-left:3.75rem}
   // Notifications. This device subscribes with Apple's or Google's push service and tells the
   // Crossroads API which topics it wants. No name or contact detail is involved.
   var API = 'https://crossroads-api.esjn21.workers.dev';
-  var TOPICS = { news: 'n-news', sunday: 'n-sunday', praise: 'n-praise', cell: 'n-cell' };
+  var TOPICS = { news: 'n-news', sunday: 'n-sunday', praise: 'n-praise', cell: 'n-cell', admin: 'n-admin' };
   var boxes = [].slice.call(document.querySelectorAll('.sw input'));
   var pushMsg = document.getElementById('push-msg'), pushStart = document.getElementById('push-start'),
       pushPanel = document.getElementById('push-panel'), pushResult = document.getElementById('push-result');
@@ -933,8 +967,18 @@ details .body{padding-left:3.75rem}
     for (k in guideSermons) byDate[k] = guideSermons[k];
     renderServices(build(svcData, { byDate: byDate, byId: s.byId || {} }));
   }
+  // What was shown last time is kept on this device, so the app opens at once, also with a weak or no
+  // connection. The fresh copy replaces it as soon as it arrives.
+  function saveCopy(name, data) { try { localStorage.setItem('cr-copy-' + name, JSON.stringify({ at: Date.now(), data: data })); } catch (e) {} }
+  function readCopy(name) { try { return JSON.parse(localStorage.getItem('cr-copy-' + name) || 'null'); } catch (e) { return null; } }
+  var keptServices = readCopy('services'), keptSermons = readCopy('sermons');
+  if (keptServices && keptServices.data) { svcData = keptServices.data; svcSermons = keptSermons && keptSermons.data; drawServices(); }
   Promise.all([load('services.json'), load('sermons.json').catch(function () { return null; })])
-    .then(function (r) { svcData = r[0]; svcSermons = r[1]; drawServices(); })
+    .then(function (r) {
+      svcData = r[0]; svcSermons = r[1];
+      saveCopy('services', r[0]); if (r[1]) saveCopy('sermons', r[1]);
+      drawServices();
+    })
     .catch(function () {});
   // ---------- Discord posts ----------
   // The Crossroads API (worker/ in this repository) copies recent posts from three Discord channels
@@ -1356,15 +1400,117 @@ details .body{padding-left:3.75rem}
     }
   }
 
-  var lastFeed = 0;
+  // ---------- Coming up ----------
+  // The weekly service plus every announcement that names its day, in date order. Each row can be
+  // added to the person's own calendar: a calendar file on iPhone and iPad, Google Calendar elsewhere.
+  function addDay(day, n) { return new Date(Date.parse(day + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10); }
+  function clockWords(time) {
+    if (!time) return null;
+    var h = Number(time.slice(0, 2)), m = time.slice(3, 5), ap = h >= 12 ? 'PM' : 'AM', h12 = h % 12 || 12;
+    return { en: h12 + (m === '00' ? '' : ':' + m) + ' ' + ap, ko: koTime(h12, m, ap) };
+  }
+  function calendarLink(ev) {
+    if (isIOS()) return ev.ics;
+    var dates, flat = function (ms) { return new Date(ms).toISOString().replace(/[-:]/g, '').slice(0, 15); };
+    if (ev.time) {
+      var start = Date.parse(ev.day + 'T' + ev.time + ':00Z'), stop = ev.end ? Date.parse(ev.day + 'T' + ev.end + ':00Z') : start + 7200000;
+      if (stop <= start) stop += 86400000;
+      dates = flat(start) + '/' + flat(stop);
+    } else {
+      dates = ev.day.replace(/-/g, '') + '/' + addDay(ev.day, 1).replace(/-/g, '');
+    }
+    return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(ev.title.en) + '&dates=' + dates + '&ctz=America/Toronto' +
+      (ev.where ? '&location=' + encodeURIComponent(ev.whereFull || ev.where.en) : '') + (ev.notes ? '&details=' + encodeURIComponent(ev.notes) : '') +
+      (ev.weekly ? '&recur=' + encodeURIComponent('RRULE:FREQ=WEEKLY') : '');
+  }
+  function upcoming(posts) {
+    var now = new Date(), today = torontoDay(now), list = [];
+    (posts || []).forEach(function (post) {
+      (post.items || []).forEach(function (item, i) {
+        if (item.repeat || !item.day || item.day < today) return;
+        list.push({
+          day: item.day, time: item.time || '', end: item.end || '',
+          title: { en: item.title_en, ko: item.title_ko || item.title_en },
+          where: item.where ? { en: item.where, ko: item.where } : null,
+          due: item.due && item.due >= today ? item.deadline : '',
+          notes: [item.summary_en].concat((item.links || []).map(function (l) { return l.label_en + ': ' + l.url; })).filter(Boolean).join('\n'),
+          ics: API + '/api/event.ics?p=' + encodeURIComponent(post.id) + '&i=' + i
+        });
+      });
+    });
+    // The weekly service: this Sunday, or the next one once this Sunday's service is over.
+    var hour = Number(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', hour: 'numeric', hourCycle: 'h23' }).format(now));
+    var weekday = new Date(today + 'T12:00:00Z').getUTCDay();
+    var sunday = addDay(today, weekday === 0 && hour >= 15 ? 7 : (7 - weekday) % 7);
+    // An announcement about that Sunday's service (a joint service at another hour, say) takes its place.
+    var covered = list.some(function (e) { return e.day === sunday && /service|worship|예배/i.test(e.title.en + ' ' + e.title.ko); });
+    if (!covered) list.push({
+      day: sunday, time: '13:00', end: '14:30', weekly: true, title: { en: 'Sunday Service', ko: '주일 예배' },
+      where: { en: 'Library, 2nd floor', ko: '2층 도서관' }, whereFull: 'Library (2nd floor), 21 Mullen Dr, Vaughan, ON L4J 2T6',
+      notes: 'Crossroads (CR), every Sunday at 1:00 PM.', ics: API + '/api/event.ics?sunday=1'
+    });
+    list.sort(function (a, b) { return (a.day + (a.time || '00:00')) < (b.day + (b.time || '00:00')) ? -1 : 1; });
+    return list;
+  }
+  function upRow(ev) {
+    var li = el('li'), d = el('span', 'd', mmdd(ev.day)), mid = el('span'), c = clockWords(ev.time), en = [], ko = [];
+    d.appendChild(pair(el('span', 'wd'), fmtDay(ev.day, 'en-US', { weekday: 'short' }), fmtDay(ev.day, 'ko-KR', { weekday: 'long' })));
+    mid.appendChild(pair(el('span', 't'), ev.title.en, ev.title.ko));
+    if (c) { en.push(c.en); ko.push(c.ko); }
+    if (ev.where) { en.push(ev.where.en); ko.push(ev.where.ko); }
+    if (en.length) mid.appendChild(pair(el('span', 's'), en.join(', '), ko.join(', ')));
+    if (ev.due) mid.appendChild(pair(el('span', 's'), 'Deadline: ' + ev.due, '마감: ' + koWhen(ev.due)));
+    var a = pair(el('a', 'add'), '+ Calendar', '+ 캘린더');
+    a.href = calendarLink(ev); a.target = '_blank'; a.rel = 'noopener';
+    a.setAttribute('aria-label', 'Add ' + ev.title.en + ' to your calendar');
+    li.appendChild(d); li.appendChild(mid); li.appendChild(a);
+    return li;
+  }
+  function renderUpcoming(posts) {
+    var list = upcoming(posts);
+    [['home-up', 4], ['cal-list', 20]].forEach(function (pairing) {
+      var box = document.getElementById(pairing[0]);
+      if (!box) return;
+      box.textContent = '';
+      list.slice(0, pairing[1]).forEach(function (ev) { box.appendChild(upRow(ev)); });
+    });
+  }
+
+  // ---------- loading ----------
+  function drawFeed(feed) {
+    var s = (feed && feed.sections) || {};
+    renderNews(s.announcements || []);
+    renderUpcoming(s.announcements || []);
+    renderPraise(s.praise || []);
+    renderCell(s.cell || []);
+  }
+  // Says so, quietly, when the app could not reach the server and is showing what it kept.
+  function offlineLine(at) {
+    var line = document.getElementById('offline');
+    if (!line) return;
+    line.hidden = !at;
+    if (!at) return;
+    var opts = { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' };
+    words(line, 'No connection. Showing what was saved on ' + new Date(at).toLocaleString('en-CA', opts) + '.',
+      '연결되지 않아 ' + new Date(at).toLocaleString('ko-KR', opts) + '에 저장된 내용을 보여 드립니다.');
+  }
+  var lastFeed = 0, shownFeed = '';
+  var keptFeed = readCopy('feed');
+  if (keptFeed && keptFeed.data) { shownFeed = JSON.stringify(keptFeed.data.sections || {}); drawFeed(keptFeed.data); }
+  else renderUpcoming([]);
   function loadFeed() {
     lastFeed = Date.now();
     getJson(FEED, 8000).then(function (feed) {
-      var s = (feed && feed.sections) || {};
-      renderNews(s.announcements || []);
-      renderPraise(s.praise || []);
-      renderCell(s.cell || []);
+      offlineLine(null);
+      var fresh = JSON.stringify((feed && feed.sections) || {});
+      saveCopy('feed', feed);
+      // Nothing is redrawn when nothing changed, so an open guide or a playing video is left alone.
+      if (fresh === shownFeed) return;
+      shownFeed = fresh;
+      drawFeed(feed);
     }).catch(function () {
+      var kept = readCopy('feed');
+      if (kept && kept.data) { offlineLine(kept.at); return; }
       ['news-list', 'home-praise', 'praise-latest'].forEach(function (id) {
         var box = document.getElementById(id);
         if (box && box.querySelector('[data-wait]')) note(box, 'Could not reach the server. Please try again in a moment.', '서버에 연결하지 못했습니다. 잠시 후 다시 열어 주세요.');
@@ -1376,6 +1522,82 @@ details .body{padding-left:3.75rem}
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden && Date.now() - lastFeed > 60000) loadFeed();
   });
+
+  // ---------- leaders: the hidden switch, and how much the app is used ----------
+  var taps = [], notifyTitle = document.getElementById('notify-title');
+  if (notifyTitle) notifyTitle.addEventListener('click', function () {
+    var now = Date.now();
+    taps = taps.filter(function (x) { return now - x < 3000; });
+    taps.push(now);
+    if (taps.length >= 5) { taps = []; setLeader(!leader); }
+  });
+  var SCREENS = { home: ['Home', '홈'], sunday: ['Sunday', '주일 예배'], praise: ['Praise', '찬양'], cell: ['Cell', '셀'], news: ['Announcements', '공지'], more: ['More', '더보기'],
+    about: ['About', '소개'], discord: ['Discord', 'Discord'], 'new-here': ['New here', '처음 오셨나요'], calendar: ['Calendar', '일정'], meet: ['Meet with Pastor Oh', '목사님과 만나기'],
+    serve: ['Serve', '섬기기'], install: ['Install and notifications', '설치와 알림'], usage: ['App usage', '사용 현황'] };
+  function loadUsage() {
+    var box = document.getElementById('usage-body');
+    getJson(API + '/api/stats', 8000).then(function (s) {
+      box.textContent = '';
+      var part = function (enTitle, koTitle) {
+        var sec = el('div', 'sec'), head = el('div', 'sec-h'), list = el('ul', 'rows');
+        head.appendChild(pair(el('h2'), enTitle, koTitle)); sec.appendChild(head); sec.appendChild(list); box.appendChild(sec);
+        return list;
+      };
+      var row = function (list, left, enText, koText, enSmall, koSmall) {
+        var li = el('li'), mid = el('span');
+        li.appendChild(el('span', 'd', left));
+        mid.appendChild(pair(el('span', 't'), enText, koText));
+        if (enSmall) { mid.appendChild(el('br')); mid.appendChild(pair(el('span', 's'), enSmall, koSmall)); }
+        li.appendChild(mid); list.appendChild(li);
+      };
+      var weeks = part('By week', '주간'), n = s.notifications || {}, today = (s.days || [])[0] || {};
+      (s.weeks || []).forEach(function (w) {
+        row(weeks, mmdd(w.from), w.devices + ' devices', '기기 ' + w.devices + '대', w.visits + ' visits, week from Sunday', '방문 ' + w.visits + '회, 주일부터 한 주');
+      });
+      var now = part('Today', '오늘');
+      row(now, mmdd(s.today), (today.devices || 0) + ' devices', '기기 ' + (today.devices || 0) + '대',
+        (today.visits || 0) + ' visits, ' + (today.installed || 0) + ' from the Home Screen app, ' + (today.korean || 0) + ' in Korean',
+        '방문 ' + (today.visits || 0) + '회, 홈 화면 앱 ' + (today.installed || 0) + '회, 한국어 ' + (today.korean || 0) + '회');
+      var bell = part('Notifications', '알림');
+      row(bell, String(n.total || 0), 'devices with notifications on', '알림을 켠 기기',
+        'Announcements ' + (n.news || 0) + ', Sunday video ' + (n.sunday || 0) + ', praise ' + (n.praise || 0) + ', sharing guide ' + (n.cell || 0),
+        '공지 ' + (n.news || 0) + ', 예배 영상 ' + (n.sunday || 0) + ', 찬양 ' + (n.praise || 0) + ', 나눔지 ' + (n.cell || 0));
+      var views = ((s.weeks || [])[0] || {}).views || {}, screens = part('Screens this week', '이번 주 화면별');
+      Object.keys(views).sort(function (a, b) { return views[b] - views[a]; }).slice(0, 10).forEach(function (v) {
+        var name = SCREENS[v] || [v, v];
+        row(screens, String(views[v]), name[0], name[1]);
+      });
+      if (!Object.keys(views).length) row(screens, '0', 'Nothing counted yet this week', '이번 주는 아직 집계된 것이 없습니다');
+      box.appendChild(pair(el('p', 'note'), 'A device is counted once a day and once a week by the app itself, without any id. Visits made while offline are not counted.',
+        '기기 수는 앱이 스스로 하루에 한 번, 한 주에 한 번만 알리는 방식으로 세며 식별 정보는 쓰지 않습니다. 오프라인 방문은 세지 않습니다.'));
+    }).catch(function () {
+      note(box, 'Could not load the numbers. Please try again in a moment.', '숫자를 불러오지 못했습니다. 잠시 후 다시 열어 주세요.');
+    });
+  }
+  // One small note per visit, sent as the app is put away: which screens were opened, whether it runs
+  // from the Home Screen, the language, and whether this is the device's first visit today and this week.
+  var lastHit = 0;
+  function sendHit() {
+    var now = Date.now();
+    if (lastHit && now - lastHit < 30 * 60 * 1000) return;
+    lastHit = now;
+    var today = torontoDay(new Date()), week = addDay(today, -new Date(today + 'T12:00:00Z').getUTCDay()), first = 0, firstWeek = 0;
+    try {
+      if (localStorage.getItem('cr-hit-day') !== today) { first = 1; localStorage.setItem('cr-hit-day', today); }
+      if (localStorage.getItem('cr-hit-week') !== week) { firstWeek = 1; localStorage.setItem('cr-hit-week', week); }
+    } catch (e) {}
+    var body = JSON.stringify({ d: first, w: firstWeek, i: isInstalled() ? 1 : 0, n: pushSub ? 1 : 0, l: langNow(), v: Object.keys(seenViews) });
+    seenViews = {};
+    try {
+      if (navigator.sendBeacon && navigator.sendBeacon(API + '/api/hit', new Blob([body], { type: 'text/plain' }))) return;
+      fetch(API + '/api/hit', { method: 'POST', body: body, keepalive: true, headers: { 'Content-Type': 'text/plain' } }).catch(function () {});
+    } catch (e) {}
+  }
+  document.addEventListener('visibilitychange', function () { if (document.hidden) sendHit(); });
+  window.addEventListener('pagehide', sendHit);
+
+  ready = true;
+  if ((location.hash || '') === '#usage' && leader) loadUsage();
 })();
 </script>
 </body>

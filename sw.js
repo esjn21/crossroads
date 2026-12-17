@@ -1,5 +1,6 @@
-// Crossroads service worker: shows notifications.
+// Crossroads service worker: keeps the app on the device and shows notifications.
 //
+// About notifications:
 // The server only nudges this device ("something is new"). This file then asks the Crossroads API
 // what is new and shows it, in the app's language and only for the topics chosen on this device.
 
@@ -7,8 +8,55 @@ var API = 'https://crossroads-api.esjn21.workers.dev';
 var STATE_URL = new URL('cr-state.json', self.registration.scope).href;
 var ALL_TOPICS = ['news', 'sunday', 'praise', 'cell'];
 
-self.addEventListener('install', function () { self.skipWaiting(); });
+// The app itself (one page, its icons and its name card) is kept on the device, so it opens at once,
+// also with a weak or no connection. The kept copy is shown first and refreshed in the background:
+// a new version of the app shows from the second time it is opened.
+var SHELL = 'cr-shell-v1';
+var SCOPE = self.registration.scope;
+var PAGE = SCOPE + 'index.html';
+var KEEP = [PAGE, SCOPE + 'manifest.webmanifest', SCOPE + 'icons/icon-192.png', SCOPE + 'icons/icon-512.png', SCOPE + 'icons/badge-96.png'];
+
+self.addEventListener('install', function (event) {
+  self.skipWaiting();
+  event.waitUntil(caches.open(SHELL).then(function (cache) {
+    return Promise.all(KEEP.map(function (url) { return cache.add(new Request(url, { cache: 'no-cache' })).catch(function () {}); }));
+  }));
+});
 self.addEventListener('activate', function (event) { event.waitUntil(self.clients.claim()); });
+
+function refresh(cache, key) {
+  return fetch(new Request(key, { cache: 'no-cache' })).then(function (res) {
+    if (res && res.ok) cache.put(key, res.clone());
+    return res;
+  });
+}
+self.addEventListener('fetch', function (event) {
+  var req = event.request;
+  if (req.method !== 'GET' || req.url.indexOf(SCOPE) !== 0) return;
+  var path = req.url.slice(SCOPE.length).split('?')[0].split('#')[0];
+  // Opening the app: the kept page at once, the fresh one fetched behind it.
+  if (req.mode === 'navigate' && (path === '' || path === 'index.html')) {
+    event.respondWith(caches.open(SHELL).then(function (cache) {
+      return cache.match(PAGE).then(function (kept) {
+        var fresh = refresh(cache, PAGE);
+        if (kept) { event.waitUntil(fresh.catch(function () {})); return kept; }
+        return fresh;
+      });
+    }));
+    return;
+  }
+  // Icons and the name card: kept copy first.
+  if (/^(icons\/|manifest\.webmanifest$)/.test(path)) {
+    event.respondWith(caches.open(SHELL).then(function (cache) {
+      return cache.match(req.url.split('?')[0]).then(function (kept) {
+        var fresh = refresh(cache, req.url.split('?')[0]);
+        if (kept) { event.waitUntil(fresh.catch(function () {})); return kept; }
+        return fresh;
+      });
+    }));
+  }
+  // Everything else (the data files, sw.js itself) goes to the network as usual.
+});
 
 // The app saves this device's choices here: topics, language, and when notifications were turned on.
 function readState() {

@@ -4,7 +4,7 @@
 // recent posts. The app reads that copy from /api/feed. /api/status says what is connected.
 // The bot token never leaves Cloudflare: it is a secret named DISCORD_TOKEN, set in the dashboard.
 
-const BUILD = 19;          // raised with each change, so /api/health shows which version is live
+const BUILD = 20;          // raised with each change, so /api/health shows which version is live
 const DISCORD = 'https://discord.com/api/v10';
 const POSTS_PER_CHANNEL = 30;
 const HOUR = 60 * 60 * 1000;
@@ -42,7 +42,7 @@ const NEWS_MINIMUM = 5;
 // service video. Phones are only nudged ("something is new"); the app then reads what is new from
 // /api/notices, so nothing has to be encrypted here and no personal data is kept: a subscription
 // is an address handed out by Apple, Google or Mozilla, plus the topics that phone asked for.
-const PUSH_TOPICS = ['news', 'sunday', 'praise', 'cell'];
+const PUSH_TOPICS = ['news', 'sunday', 'praise', 'cell', 'admin'];   // admin: "the app has a problem", for leaders who ask for it
 const PUSH_PER_RUN = 15;           // phones nudged per minute
 const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^android\.googleapis\.com$/, /(^|\.)push\.apple\.com$/, /(^|\.)push\.services\.mozilla\.com$/, /(^|\.)notify\.windows\.com$/];
 // Nothing is sent between 11 PM and 8 AM Toronto time: what arrives at night goes out at 8 in the morning.
@@ -51,7 +51,14 @@ const QUIET_UNTIL = 8;
 const SETTLE = 75 * 1000;          // a notice is readable everywhere before phones are told about it
 const NOTICE_FRESH = 48 * HOUR;    // only things posted in the last two days are announced
 const NOTICE_KEEP = 7 * 24 * HOUR;
-const NEWS_WAIT = 6 * 60 * 1000;   // how long an announcement waits for its tidied title
+// Announcements posted close together go out as one notification: it is sent once fifteen minutes
+// have passed without a new post (or forty-five minutes after the first one, whichever comes first).
+const NEWS_BUNDLE = 15 * 60 * 1000;
+const NEWS_BUNDLE_MAX = 45 * 60 * 1000;
+// If the Discord channels cannot be read for this long, phones with "App problems" on are told.
+const ALERT_AFTER = 30 * 60 * 1000;
+// An announcement without a date stops being current this many days after it was last posted.
+const UNDATED_DAYS = 28;
 const APP_URL = 'https://esjn21.github.io/crossroads/';
 const SERVICES_URL = 'https://raw.githubusercontent.com/esjn21/crossroads/main/data/services.json';
 
@@ -394,6 +401,174 @@ export function numberedEntries(text) {
   return String(text || '').split('\n').filter((line) => /^\s*(\*\*|__)?\d{1,2}[.)]\s+\S/.test(line)).length;
 }
 
+// ---------- announcements written in the CR format (read without AI) ----------
+//
+// Most announcements follow one shape: a bold title, then short lines such as "When: Dec 26, 6 PM".
+// A weekly digest numbers several of them. Posts like that are read here, line by line, so they show
+// as tidy cards at once and keep doing so whenever the AI model is unavailable.
+
+const HANGUL = /[\uac00-\ud7a3]/;
+const mostlyKorean = (s) => { const ko = (s.match(/[\uac00-\ud7a3]/g) || []).length; return ko > 0 && ko >= (s.match(/[A-Za-z]/g) || []).length; };
+const noEmoji = (s) => String(s).replace(/[\p{Extended_Pictographic}\u200d\ufe0f\u20e3]/gu, '').replace(/\s+/g, ' ').replace(/\s+\)/g, ')').replace(/\(\s*\)/g, '').trim();
+const noMarks = (s) => String(s).replace(/\*\*|__|~~|`/g, '');
+const DATE_WORDS = '(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?';
+const DAY_WORDS = '(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*';
+const FIELD_LABELS = [
+  ['both', /^(time|when)\s*(&|and)\s*(location|place|where)$/i],
+  ['when', /^(when|date|dates|day|time|date\s*(&|and)\s*time|time\s*(&|and)\s*date)$/i],
+  ['where', /^(where|location|place|venue|address)$/i],
+  ['deadline', /^(deadline|rsvp deadline|rsvp by|due|due date|sign[- ]?up by|register by|registration deadline)$/i],
+  ['cost', /^(cost|price|admission|fee|fees|registration fee|tickets?)$/i],
+  ['link', /^(link|links|rsvp|sign[- ]?up|register|registration|form|website)$/i],
+];
+const EMOJI_FIELDS = [
+  ['when', /^(?:📅|🗓|📆|⏰|🕰|⌚|[\u{1F550}-\u{1F567}])/u], ['where', /^(?:📍|📌|🏠|🏢|🗺)/u],
+  ['cost', /^(?:💵|💰|💲|🎟|🎫)/u], ['deadline', /^(?:⏳|⌛)/u], ['link', /^🔗/u],
+];
+
+function linkWords(url, label) {
+  const l = noEmoji(noMarks(label || ''));
+  if (l && !/^https?:/i.test(l)) {
+    const ko = /rsvp/i.test(l) ? '참석 신청' : /book/i.test(l) ? '시간 예약' : /sign\s*-?up|register/i.test(l) ? '신청하기' : /form|survey|feedback/i.test(l) ? '설문 열기' : l;
+    return { label_en: l, label_ko: ko };
+  }
+  if (/forms\.gle|docs\.google\.com\/forms/i.test(url)) return { label_en: 'Open form', label_ko: '설문 열기' };
+  if (/calendar\.(app\.)?google/i.test(url)) return { label_en: 'Book a time', label_ko: '시간 예약' };
+  if (/youtu\.?be/i.test(url)) return { label_en: 'Watch', label_ko: '영상 보기' };
+  return { label_en: 'Open link', label_ko: '링크 열기' };
+}
+
+function newEntry(title) {
+  let en = noEmoji(noMarks(title)).replace(/[:：\-–\s]+$/, '').replace(/[!.]+$/, '').trim();
+  let ko = '';
+  const halves = en.split(/\s+\/\s+/);
+  if (halves.length === 2 && HANGUL.test(halves[1]) && !HANGUL.test(halves[0])) { en = halves[0]; ko = halves[1]; }
+  const paren = /^(.*\S)\s*\(([^()]*[\uac00-\ud7a3][^()]*)\)$/.exec(en);
+  if (!ko && paren && !HANGUL.test(paren[1])) { en = paren[1]; ko = paren[2]; }
+  // A TITLE IN CAPITALS is set in ordinary title case; CR's own short names keep their capitals.
+  if (en === en.toUpperCase() && /[A-Z]{4,}/.test(en)) {
+    en = en.toLowerCase().replace(/\b[a-z]/g, (c) => c.toUpperCase())
+      .replace(/\bCr\b/g, 'CR').replace(/\bBlvd\b/g, 'BLVD').replace(/\bRsvp\b/g, 'RSVP').replace(/\bQ&s\b/g, 'Q&S').replace(/\bKosta\b/g, 'KOSTA');
+  }
+  return { title_en: en, title_ko: ko, when: [], where: '', cost: [], deadline: '', links: [], details: [], group: '', costOpen: false };
+}
+
+const looksLikeWhen = (s) => s.length <= 48 && (
+  new RegExp(`^(?:${DAY_WORDS},?\\s+)?${DATE_WORDS}\\b`, 'i').test(s) ||
+  new RegExp(`^(?:every|each)\\s+${DAY_WORDS}\\b`, 'i').test(s) ||
+  new RegExp(`^${DAY_WORDS}\\s*@\\s*\\d`, 'i').test(s));
+
+function addLine(entry, rawLine) {
+  let line = rawLine.trim().replace(/^[-*•]\s+/, '');
+  // Links written the Discord way: [label](address).
+  line = line.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (whole, label, url) => { entry.links.push({ url, ...linkWords(url, label) }); return ''; }).trim();
+  if (!line) return;
+  // A bold line on its own inside an entry names a sub-group, such as "EM x KM".
+  if (/^(\*\*|__)[^*_]+(\*\*|__)$/.test(line) && !/[:：]/.test(line)) { entry.group = noEmoji(noMarks(line)); entry.costOpen = false; return; }
+  line = noMarks(line).trim();
+  let kind = '', value = noEmoji(line), label = '';
+  for (const [name, rule] of EMOJI_FIELDS) if (rule.test(line)) { kind = name; break; }
+  const labelled = /^([A-Za-z][A-Za-z &\/'-]{0,30})[:：]\s*(.*)$/.exec(value);
+  if (!kind && labelled && !labelled[2].startsWith('//')) {
+    label = labelled[1].trim();
+    const found = FIELD_LABELS.find(([, rule]) => rule.test(label));
+    if (found) { kind = found[0]; value = labelled[2].trim(); }
+    else if (entry.costOpen && /\$|\bfree\b/i.test(labelled[2])) { entry.cost.push(`${label} ${labelled[2].trim()}`); return; }
+  }
+  entry.costOpen = false;
+  // Web addresses written out in full.
+  for (const url of value.match(/https?:\/\/[^\s<>)\]]+/g) || []) {
+    const clean = url.replace(/[.,!?]+$/, '');
+    if (!entry.links.some((l) => l.url === clean)) entry.links.push({ url: clean, ...linkWords(clean, kind === 'link' && !/^(link|links|website)$/i.test(label) ? label : '') });
+  }
+  value = value.replace(/https?:\/\/[^\s<>)\]]+/g, '').replace(/\s+/g, ' ').replace(/^[\s\-–]+|[\s\-–:]+$/g, '').trim();
+  if (kind === 'link' || !value) { if (kind === 'cost' && !value) entry.costOpen = true; return; }
+  if (kind === 'when') entry.when.push({ group: entry.group, text: value });
+  else if (kind === 'where') entry.where = value;
+  else if (kind === 'deadline') entry.deadline = value;
+  else if (kind === 'cost') entry.cost.push(value);
+  else if (kind === 'both') {
+    const split = /^(.*?\d\s*(?:am|pm))\s*(?:at|@|,)\s+(.+)$/i.exec(value);
+    if (split) { entry.when.push({ group: entry.group, text: split[1] }); entry.where = split[2].replace(/^[a-z]/, (c) => c.toUpperCase()); }
+    else entry.details.push(`${label}: ${value}`);
+  }
+  else if (looksLikeWhen(value)) entry.when.push({ group: entry.group, text: value });
+  else entry.details.push(value);
+}
+
+// Keeps a summary short: whole sentences up to the limit.
+function brief(text, max) {
+  if (text.length <= max) return text;
+  const head = text.slice(0, max);
+  const stop = Math.max(head.lastIndexOf('. '), head.lastIndexOf('! '), head.lastIndexOf('? '), head.lastIndexOf('다. '), head.lastIndexOf('요. '));
+  return stop > max * 0.4 ? head.slice(0, stop + 1) : head.trimEnd() + '…';
+}
+
+function finishEntry(entry) {
+  const groups = [];
+  for (const part of entry.when) {
+    const last = groups[groups.length - 1];
+    if (last && last.group === part.group) last.parts.push(part.text); else groups.push({ group: part.group, parts: [part.text] });
+  }
+  let when = groups.map((g) => (g.group && groups.length > 1 ? `${g.group}: ` : '') + g.parts.join(', ')).join('; ');
+  const en = entry.details.filter((d) => !mostlyKorean(d)), ko = entry.details.filter(mostlyKorean);
+  // A date written inside a sentence ("on Saturday, October 24") still counts.
+  if (!new RegExp(DATE_WORDS, 'i').test(when)) {
+    const found = new RegExp(`(?:${DAY_WORDS},?\\s+)?${DATE_WORDS}`, 'i').exec(en.join(' '));
+    if (found) when = found[0] + (when ? `, ${when}` : '');
+  }
+  const sentences = (list) => brief(list.map((d) => (/[.!?…)"'”]$/.test(d) ? d : d + '.')).join(' '), 260);
+  return {
+    title_en: entry.title_en, title_ko: entry.title_ko, summary_en: sentences(en), summary_ko: sentences(ko),
+    when, where: entry.where, cost: entry.cost.join(', '), deadline: entry.deadline, links: entry.links,
+  };
+}
+
+// Returns the items of a post written in the format, or null when the post is free writing.
+export function readFormat(post) {
+  const lines = String(post.text || '').split('\n');
+  const ENTRY = /^\s*(?:\*\*|__)?\s*\d{1,2}[.)]\s+(.+)$/;
+  const numbered = lines.filter((l) => ENTRY.test(l));
+  // A digest: "1. **Title**" entries, each with its lines beneath.
+  if (numbered.length >= 2 || (numbered.length === 1 && /\*\*|__/.test(numbered[0]))) {
+    const items = [];
+    let entry = null, blank = false;
+    for (const raw of lines) {
+      if (!raw.trim()) { blank = true; continue; }
+      const start = ENTRY.exec(raw);
+      if (start) {
+        if (entry) items.push(finishEntry(entry));
+        const bold = /^(\*\*|__)(.+?)\1\s*[:：]?\s*(.*)$/.exec(start[1].trim());
+        entry = newEntry(bold ? bold[2] : start[1]);
+        if (bold && bold[3]) addLine(entry, bold[3]);
+        blank = false;
+        continue;
+      }
+      if (!entry) continue;                                   // the digest's own heading
+      // After an empty line only bulleted lines still belong to the entry; other lines close the digest.
+      if (blank && !/^\s*[-*•]\s+/.test(raw)) { items.push(finishEntry(entry)); entry = null; continue; }
+      blank = false;
+      addLine(entry, raw);
+    }
+    if (entry) items.push(finishEntry(entry));
+    return items.filter((item) => item.title_en).length ? items.filter((item) => item.title_en) : null;
+  }
+  // One announcement: a title line, then labelled lines, a paragraph or just a link.
+  const first = lines.findIndex((l) => l.trim());
+  if (first < 0) return null;
+  const head = lines[first].trim();
+  const rest = lines.slice(first + 1).filter((l) => l.trim());
+  const boldHead = /^(?:\S+\s+)?(\*\*|__)(.+?)\1/.exec(head);
+  const plainHead = noEmoji(noMarks(head));
+  const titleLike = boldHead || (plainHead.length <= 70 && !/https?:\/\//.test(head) && !/[.!?]$/.test(plainHead));
+  if (!titleLike || !rest.length) return null;
+  const entry = newEntry(boldHead ? boldHead[2] : head);
+  for (const raw of rest) addLine(entry, raw);
+  const item = finishEntry(entry);
+  const useful = item.title_en && (item.when || item.where || item.cost || item.deadline || item.links.length || item.summary_en || item.summary_ko);
+  return useful ? [item] : null;
+}
+
 const short = (value, max) => scrub(String(value == null ? '' : value)).replace(/\s+/g, ' ').trim().slice(0, max);
 
 // Keeps only what can be trusted from the model's answer: plain strings of sensible length,
@@ -470,6 +645,51 @@ export function dayIn(text, postAt) {
   return `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
+const torontoDay = (ms) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
+const addDays = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 24 * HOUR).toISOString().slice(0, 10);
+
+// "Tomorrow", "tonight" and "this Saturday" are counted from the day the post was written (Toronto time).
+export function relativeDay(text, postAt) {
+  const s = String(text || ''), posted = torontoDay(Date.parse(postAt));
+  if (/\btomorrow\b/i.test(s)) return addDays(posted, 1);
+  if (/\b(today|tonight)\b/i.test(s)) return posted;
+  const named = /\bthis\s+(sun|mon|tue|wed|thu|fri|sat)/i.exec(s);
+  if (!named) return '';
+  const want = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(named[1].toLowerCase());
+  return addDays(posted, (want - new Date(`${posted}T12:00:00Z`).getUTCDay() + 7) % 7);
+}
+
+// The clock time of an event, as "18:00" (and its end, when a range such as "1-3 PM" is written).
+// With several dates in one line, the time after the last date is the one that goes with it.
+export function timeIn(text) {
+  const s = String(text || '');
+  const dates = [...s.matchAll(new RegExp(DATE_WORDS, 'gi'))];
+  const to24 = (h, m, ap) => `${String((Number(h) % 12) + (/pm/i.test(ap) ? 12 : 0)).padStart(2, '0')}:${m || '00'}`;
+  const pick = (part) => {
+    const range = /(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:-|–|to)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i.exec(part);
+    if (range) {
+      const end = to24(range[4], range[5], range[6]);
+      let start = to24(range[1], range[2], range[3] || range[6]);
+      if (!range[3] && start > end) start = to24(range[1], range[2], /pm/i.test(range[6]) ? 'am' : 'pm');
+      return { time: start, end };
+    }
+    const one = /(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/i.exec(part);
+    return one ? { time: to24(one[1], one[2], one[3]), end: '' } : null;
+  };
+  return (dates.length && pick(s.slice(dates[dates.length - 1].index))) || pick(s) || { time: '', end: '' };
+}
+
+// Adds what the app needs to place an item in time: its day and clock time, and "until", the day
+// after which it is old news (the event's day, or else its deadline).
+function withDays(item, post) {
+  // Something that repeats ("every Saturday") has no single day.
+  const repeating = /\b(every|each|weekly|daily|monthly)\b/i.test(item.when);
+  const day = repeating ? '' : (dayIn(item.when, post.at) || relativeDay(item.when, post.at));
+  const clock = day ? timeIn(item.when) : { time: '', end: '' };
+  const due = dayIn(item.deadline, post.at);
+  return { ...item, title_ko: keepNames(item.title_en, item.title_ko), day, time: clock.time, end: clock.end, due, until: day || due };
+}
+
 // Several posts often carry one announcement: each weekly digest lists the Christmas party again,
 // and a short reminder follows. One version is shown, the fullest one (the newest when equal);
 // the others are marked as repeats so the app can leave them out.
@@ -493,7 +713,7 @@ export function markRepeats(posts) {
       delete item.repeat;
       const key = titleKey(item.title_en);
       const view = {
-        item, key, day: item.day || '',
+        item, key, day: item.day || '', at: Date.parse(post.at),
         words: key.split(' ').filter((w) => w && !PLAIN_WORDS.includes(w)),
         urls: item.links.map((l) => l.url),
         linkTitles: item.links.map((l) => titles.get(l.url)).filter(Boolean),
@@ -504,6 +724,11 @@ export function markRepeats(posts) {
       group.members.push(view);
       if (view.score > group.best.score) { group.best.item.repeat = true; group.best = view; } else item.repeat = true;
     }
+  }
+  // An announcement without any date stays current for a few weeks after it was last posted. A weekly
+  // digest that keeps listing it keeps it current; once it is no longer listed, it becomes old news.
+  for (const group of groups) {
+    if (!group.best.item.until) group.best.item.until = addDays(torontoDay(Math.max(...group.members.map((m) => m.at))), UNDATED_DAYS);
   }
 }
 
@@ -526,7 +751,7 @@ const AI_PAUSE = 30 * 60 * 1000;
 
 function attachTidied(posts, saved, report, now) {
   const next = {}, todo = [];
-  let done = 0, failed = 0;
+  let done = 0, failed = 0, byFormat = 0;
   const paused = Number(saved._pause) > now && Number(saved._pause) - now <= AI_PAUSE;
   if (paused) { next._pause = saved._pause; next._why = saved._why || ''; }
   for (const post of posts) {
@@ -535,24 +760,21 @@ function attachTidied(posts, saved, report, now) {
     // A try that failed only because the allowance had run out does not count against the post.
     if (!entry.items && entry.problem && AI_USED_UP.test(entry.problem)) { entry.tries = 0; delete entry.problem; delete entry.t; }
     if (entry.items) {
-      post.items = entry.items.map((item) => {
-        // Something that repeats ("every Saturday") has no single day.
-        const day = /\b(every|each|weekly|daily|monthly)\b/i.test(item.when) ? '' : dayIn(item.when, post.at);
-        // "until" is the day after which the item is old news: the event's day, or else its deadline.
-        return { ...item, title_ko: keepNames(item.title_en, item.title_ko), day, until: day || dayIn(item.deadline, post.at) };
-      });
+      post.items = entry.items.map((item) => withDays(item, post));
       done++;
       if (entry.model) report.model = entry.model;
-    } else if (entry.tries < AI_TRIES || now - (entry.t || 0) > 24 * HOUR) {
-      todo.push(post);
     } else {
-      failed++;
+      // Until the model has answered (or when it cannot), a post written in the format is read as it is.
+      const own = cleanItems(readFormat(post) || [], post);
+      if (own.length) { post.items = own.map((item) => withDays(item, post)); byFormat++; }
+      if (entry.tries < AI_TRIES || now - (entry.t || 0) > 24 * HOUR) todo.push(post); else failed++;
     }
     if (!entry.items && entry.problem && !report.problem) report.problem = entry.problem;
     next[post.id] = entry;
   }
   markRepeats(posts);
   report.tidied = done; report.waiting = todo.length;
+  if (byFormat) report.readFromFormat = byFormat;
   if (failed) report.failed = failed;
   if (paused) {
     report.pausedUntil = new Date(saved._pause).toISOString();
@@ -677,20 +899,36 @@ function firstLine(text) {
 }
 
 // What a notification says, in both languages. The app shows the one that matches its language.
-function newsNotice(post) {
-  const items = (post.items || []);
-  if (items.length === 1) {
-    const it = items[0];
-    return { en: { t: it.title_en, b: cut(it.summary_en, 140) }, ko: { t: it.title_ko, b: cut(it.summary_ko, 140) } };
+// Announcements posted close together are told as one: a single announcement by its title and
+// summary, several as a list of their titles.
+function newsNotice(posts) {
+  const seen = new Set(), entries = [];
+  for (const post of posts) {
+    const items = post.items || [];
+    // A reminder of something already announced still counts as news when it is all the post says.
+    const fresh = items.filter((it) => !it.repeat);
+    const use = fresh.length ? fresh : items.slice(0, 1);
+    if (!use.length) {
+      const line = cut(firstLine(post.text), 100).replace(/[.!?…]+$/, '');
+      if (line && !seen.has(line)) { seen.add(line); entries.push({ en: line, ko: line, sEn: '', sKo: '' }); }
+    }
+    for (const it of use) {
+      if (seen.has(it.title_en)) continue;
+      seen.add(it.title_en);
+      entries.push({ en: it.title_en, ko: it.title_ko || it.title_en, sEn: it.summary_en, sKo: it.summary_ko || it.summary_en });
+    }
   }
-  if (items.length > 1) {
+  if (entries.length === 1) {
+    const e = entries[0];
+    return { en: { t: e.en, b: cut(e.sEn, 140) || 'Open the app to read it.' }, ko: { t: e.ko, b: cut(e.sKo, 140) || '앱에서 확인해 주세요.' } };
+  }
+  if (entries.length > 1) {
     return {
-      en: { t: 'New announcements', b: cut(items.map((it) => it.title_en).join(', '), 140) },
-      ko: { t: '새 공지', b: cut(items.map((it) => it.title_ko).join(', '), 140) },
+      en: { t: `${entries.length} new announcements`, b: cut(entries.map((e) => e.en).join(', '), 140) },
+      ko: { t: `새 공지 ${entries.length}개`, b: cut(entries.map((e) => e.ko).join(', '), 140) },
     };
   }
-  const line = cut(firstLine(post.text), 120);
-  return { en: { t: 'New announcement', b: line || 'Open the app to read it.' }, ko: { t: '새 공지', b: line || '앱에서 확인해 주세요.' } };
+  return { en: { t: 'New announcement', b: 'Open the app to read it.' }, ko: { t: '새 공지', b: '앱에서 확인해 주세요.' } };
 }
 function sundayWords(day) {
   const d = new Date(`${day}T12:00:00Z`);
@@ -699,7 +937,6 @@ function sundayWords(day) {
   return { en: `The ${en} service is ready to watch.`, ko: `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 예배 영상이 올라왔습니다.` };
 }
 function noticeFor(topic, thing) {
-  if (topic === 'news') return newsNotice(thing);
   if (topic === 'praise') {
     const line = cut(firstLine(thing.text), 100);
     return { en: { t: 'This week\'s praise', b: line || 'The song list is up.' }, ko: { t: '이번 주 찬양', b: line || '찬양 목록이 올라왔습니다.' } };
@@ -724,12 +961,38 @@ async function serviceVideos() {
 //  1. notices what is new and writes a notice for it,
 //  2. outside the quiet hours, releases the waiting notices,
 //  3. a little later, nudges the phones that asked for those topics, a few each minute.
-export async function pushStep(env, sections, now) {
+export async function pushStep(env, sections, now, health) {
   const state = (await readJson(env, 'push', null)) || { seen: {}, notices: [], batch: null, last: null };
   const before = JSON.stringify(state);
   await vapidKeys(env, true);
+  const stamp = new Date(now).toISOString();
 
-  const lists = { news: sections.announcements, praise: sections.praise, cell: sections.cell };
+  // The app looks after itself: when the Discord channels cannot be read for half an hour, phones
+  // that turned on "App problems" are told once, and told again when it works again.
+  const watch = state.watch || (state.watch = { badSince: 0, told: false });
+  if (health && !health.ok) {
+    if (!watch.badSince) watch.badSince = now;
+    if (!watch.told && now - watch.badSince >= ALERT_AFTER) {
+      watch.told = true;
+      const why = cut(health.reason || 'unknown problem', 120);
+      state.notices.unshift({
+        id: `admin:${watch.badSince}`, topic: 'admin', at: stamp, released: null, url: '#install',
+        en: { t: 'CR app: Discord is not being read', b: why }, ko: { t: 'CR 앱: Discord를 읽지 못하고 있습니다', b: why },
+      });
+    }
+  } else if (health) {
+    if (watch.told) {
+      state.notices.unshift({
+        id: `admin:${watch.badSince}:ok`, topic: 'admin', at: stamp, released: null, url: '#home',
+        en: { t: 'CR app: working again', b: 'Discord is being read again.' }, ko: { t: 'CR 앱: 다시 정상입니다', b: 'Discord를 다시 읽고 있습니다.' },
+      });
+    }
+    watch.badSince = 0; watch.told = false;
+  }
+
+  // Without the channels (they could not be read this minute) nothing new can be noticed,
+  // but waiting notices still go out.
+  const lists = sections ? { news: sections.announcements, praise: sections.praise, cell: sections.cell } : {};
   // The video list is looked at every ten minutes (and on the very first run).
   if (!state.seen.sunday || new Date(now).getUTCMinutes() % 10 === 4) {
     try { lists.sunday = await serviceVideos(); delete state.problem; } catch (err) { state.problem = err.message; }
@@ -740,15 +1003,22 @@ export async function pushStep(env, sections, now) {
     // The first time a topic is seen, everything already there counts as known: no flood of old news.
     if (!state.seen[topic]) { state.seen[topic] = list.map((x) => x.id).slice(0, 300); continue; }
     const known = new Set(state.seen[topic]);
+    if (topic === 'news') {
+      // Announcements wait until no new one has arrived for a while, then go out as one notification.
+      const unseen = list.filter((post) => !known.has(post.id));
+      const recent = unseen.filter((post) => now - Date.parse(post.at) < NOTICE_FRESH);   // old posts that merely resurfaced are not announced
+      const times = recent.map((post) => Date.parse(post.at));
+      if (recent.length && now - Math.max(...times) < NEWS_BUNDLE && now - Math.min(...times) < NEWS_BUNDLE_MAX) continue;
+      if (unseen.length) state.seen.news = [...unseen.map((post) => post.id), ...state.seen.news].slice(0, 300);
+      if (recent.length) state.notices.unshift({ id: `news:${recent[0].id}`, topic, at: stamp, released: null, url: '#news', ...newsNotice(recent) });
+      continue;
+    }
     const fresh = [];
     for (const thing of list) {
       if (known.has(thing.id)) continue;
-      const age = now - Date.parse(thing.at);
-      // An announcement waits a few minutes for its tidied title before it is announced.
-      if (topic === 'news' && thing.items === undefined && age < NEWS_WAIT) continue;
       fresh.push(thing.id);
-      if (!(age < NOTICE_FRESH)) continue;      // old things that merely resurfaced are not announced
-      state.notices.unshift({ id: `${topic}:${thing.id}`, topic, at: new Date(now).toISOString(), released: null, url: `#${topic}`, ...noticeFor(topic, thing) });
+      if (!(now - Date.parse(thing.at) < NOTICE_FRESH)) continue;      // old things that merely resurfaced are not announced
+      state.notices.unshift({ id: `${topic}:${thing.id}`, topic, at: stamp, released: null, url: `#${topic}`, ...noticeFor(topic, thing) });
     }
     if (fresh.length) state.seen[topic] = [...fresh, ...state.seen[topic]].slice(0, 300);
   }
@@ -854,12 +1124,138 @@ async function pushRequest(request, env, url, origin) {
   return json({ ok: false, error: 'Not found' }, 404, origin);
 }
 
+// ---------- calendar files ("Add to calendar") ----------
+
+const icsText = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/([,;])/g, '\\$1');
+// Calendar files want lines of at most 75 bytes; longer ones continue on the next line after a space.
+function icsFold(line) {
+  const enc = new TextEncoder(), out = [];
+  let cur = '', size = 0;
+  for (const ch of line) {
+    const n = enc.encode(ch).length;
+    if (size + n > 73) { out.push(cur); cur = ' '; size = 1; }
+    cur += ch; size += n;
+  }
+  out.push(cur);
+  return out.join('\r\n');
+}
+const TORONTO_ZONE = [
+  'BEGIN:VTIMEZONE', 'TZID:America/Toronto',
+  'BEGIN:STANDARD', 'DTSTART:19701101T020000', 'RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU', 'TZOFFSETFROM:-0400', 'TZOFFSETTO:-0500', 'TZNAME:EST', 'END:STANDARD',
+  'BEGIN:DAYLIGHT', 'DTSTART:19700308T020000', 'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU', 'TZOFFSETFROM:-0500', 'TZOFFSETTO:-0400', 'TZNAME:EDT', 'END:DAYLIGHT',
+  'END:VTIMEZONE',
+];
+// One event as a calendar file. With a clock time it lasts until "end" (two hours when none is given);
+// without one it is an all-day event.
+export function icsEvent({ uid, day, time, end, title, where, notes, weekly }, now) {
+  const compact = (d) => d.replace(/-/g, '');
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Crossroads//CR app//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', ...TORONTO_ZONE,
+    'BEGIN:VEVENT', `UID:${uid}@crossroads`, `DTSTAMP:${new Date(now).toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`];
+  if (time) {
+    const start = Date.parse(`${day}T${time}:00Z`);
+    let stop = end ? Date.parse(`${day}T${end}:00Z`) : start + 2 * HOUR;
+    if (stop <= start) stop += 24 * HOUR;
+    const local = (ms) => new Date(ms).toISOString().replace(/[-:]/g, '').slice(0, 15);
+    lines.push(`DTSTART;TZID=America/Toronto:${local(start)}`, `DTEND;TZID=America/Toronto:${local(stop)}`);
+  } else {
+    lines.push(`DTSTART;VALUE=DATE:${compact(day)}`, `DTEND;VALUE=DATE:${compact(addDays(day, 1))}`);
+  }
+  if (weekly) lines.push('RRULE:FREQ=WEEKLY');
+  lines.push(`SUMMARY:${icsText(title)}`);
+  if (where) lines.push(`LOCATION:${icsText(where)}`);
+  if (notes) lines.push(`DESCRIPTION:${icsText(notes)}`);
+  lines.push(`URL:${APP_URL}`, 'END:VEVENT', 'END:VCALENDAR');
+  return lines.map(icsFold).join('\r\n') + '\r\n';
+}
+async function calendarRequest(env, url) {
+  const now = Date.now();
+  let event = null;
+  if (url.searchParams.get('sunday')) {
+    const today = torontoDay(now);
+    const sunday = addDays(today, (7 - new Date(`${today}T12:00:00Z`).getUTCDay()) % 7);
+    event = { uid: 'sunday-service', day: sunday, time: '13:00', end: '14:30', weekly: true, title: 'Crossroads Sunday Service', where: 'Library (2nd floor), 21 Mullen Dr, Vaughan, ON L4J 2T6', notes: 'Crossroads (CR), Pilgrim Community Church. Every Sunday at 1:00 PM.' };
+  } else {
+    const feed = await readJson(env, 'feed', { sections: {} });
+    const post = ((feed.sections || {}).announcements || []).find((x) => x.id === url.searchParams.get('p'));
+    const item = post && (post.items || [])[Number(url.searchParams.get('i')) || 0];
+    if (item && item.day) {
+      const notes = [item.summary_en, item.cost ? `Cost: ${item.cost}` : '', item.deadline ? `Deadline: ${item.deadline}` : '', ...item.links.map((l) => `${l.label_en}: ${l.url}`)].filter(Boolean).join('\n');
+      event = { uid: `${post.id}-${Number(url.searchParams.get('i')) || 0}`, day: item.day, time: item.time, end: item.end, title: item.title_en, where: item.where, notes };
+    }
+  }
+  if (!event) return new Response('No such event', { status: 404 });
+  return new Response(icsEvent(event, now), { status: 200, headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': 'inline; filename="crossroads.ics"', 'Cache-Control': 'no-store' } });
+}
+
+// ---------- how much the app is used ----------
+//
+// Counts only. Nothing identifies a person or a phone: the app itself says "this is my first visit
+// today" or "this week", and that is how devices are counted without any id. Each running copy of
+// this server keeps its own tally and saves it now and then under its own name; the totals are the
+// sum of those tallies.
+const VIEWS = ['home', 'sunday', 'praise', 'cell', 'more', 'news', 'about', 'discord', 'new-here', 'calendar', 'meet', 'serve', 'install', 'usage'];
+const tally = { id: '', day: '', n: {}, dirty: false, pending: false, writes: 0 };
+function countVisit(body, now) {
+  const day = torontoDay(now);
+  if (!tally.id) tally.id = b64u(crypto.getRandomValues(new Uint8Array(6)));
+  if (tally.day !== day) { tally.day = day; tally.n = {}; tally.writes = 0; }
+  const add = (k) => { tally.n[k] = (tally.n[k] || 0) + 1; };
+  add('o');                                  // visits
+  if (body.d) add('d');                      // devices today
+  if (body.w) add('w');                      // devices this week
+  if (body.i) add('i');                      // visits from the installed app
+  if (body.n) add('n');                      // visits from a device with notifications on
+  if (body.l === 'ko') add('k');             // visits in Korean
+  for (const v of new Set(Array.isArray(body.v) ? body.v.slice(0, 20) : [])) if (VIEWS.includes(v)) add(`v_${v}`);
+  tally.dirty = true;
+}
+async function saveTally(env) {
+  if (!tally.dirty || tally.writes >= 60) return;
+  tally.dirty = false; tally.writes++;
+  await env.STORE.put(`stat:${tally.day}:${tally.id}`, '1', { metadata: { ...tally.n }, expirationTtl: 70 * 24 * 3600 });
+}
+let statsCache = null;
+async function readStats(env, now) {
+  if (statsCache && now - statsCache.at < 5 * 60 * 1000) return statsCache.body;
+  const byDay = {};
+  let cursor;
+  for (let page = 0; page < 3; page++) {
+    const listed = await env.STORE.list({ prefix: 'stat:', limit: 1000, cursor });
+    for (const entry of listed.keys) {
+      const into = byDay[entry.name.split(':')[1]] || (byDay[entry.name.split(':')[1]] = {});
+      for (const [k, v] of Object.entries(entry.metadata || {})) into[k] = (into[k] || 0) + (Number(v) || 0);
+    }
+    if (listed.list_complete || !listed.cursor) break;
+    cursor = listed.cursor;
+  }
+  const today = torontoDay(now);
+  const days = [], weeks = {};
+  for (let back = 0; back < 35; back++) {
+    const day = addDays(today, -back), n = byDay[day] || {};
+    const views = {};
+    for (const v of VIEWS) if (n[`v_${v}`]) views[v] = n[`v_${v}`];
+    days.push({ day, visits: n.o || 0, devices: n.d || 0, installed: n.i || 0, notifying: n.n || 0, korean: n.k || 0, views });
+    const from = addDays(day, -new Date(`${day}T12:00:00Z`).getUTCDay());      // weeks run Sunday to Saturday
+    const week = weeks[from] || (weeks[from] = { from, devices: 0, visits: 0, views: {} });
+    week.devices += n.w || 0; week.visits += n.o || 0;
+    for (const [v, c] of Object.entries(views)) week.views[v] = (week.views[v] || 0) + c;
+  }
+  const phones = { total: 0, news: 0, sunday: 0, praise: 0, cell: 0, admin: 0 };
+  for (const entry of (await env.STORE.list({ prefix: 'sub:', limit: 1000 })).keys) {
+    phones.total++;
+    for (const topic of PUSH_TOPICS) if (String((entry.metadata || {}).t || '').includes(topic[0])) phones[topic]++;
+  }
+  const body = { asOf: new Date(now).toISOString(), today, days: days.slice(0, 14), weeks: Object.values(weeks).slice(0, 5), notifications: phones };
+  statsCache = { at: now, body };
+  return body;
+}
+
 // ---------- the every-minute job ----------
 
 export async function sync(env) {
   const status = { ok: false, discord: 'not connected', sections: {} };
   const now = Date.now();
-  let aiWork = null;
+  let aiWork = null, readSections = null;
   try {
     if (!botToken(env)) throw new Error('DISCORD_TOKEN has not been added yet');
     const wanted = wantedChannels(env);
@@ -921,11 +1317,14 @@ export async function sync(env) {
       await env.STORE.put('feed', JSON.stringify({ savedAt: new Date(now).toISOString(), sections }));
     }
     status.ok = !failed;
-    // Notifications never get in the way of the feed: a problem here is only noted.
-    try { await pushStep(env, sections, now); } catch (err) { status.push = `problem: ${String((err && err.message) || err).slice(0, 160)}`; }
+    readSections = sections;
   } catch (err) {
     status.error = err.message;
   }
+  // Notifications never get in the way of the feed: a problem here is only noted. This step also runs
+  // when Discord could not be read, because that is exactly when leaders need to be told.
+  const health = { ok: status.ok && !status.error, reason: status.error || Object.values(status.sections).map((s) => s.error).filter(Boolean)[0] || '' };
+  try { await pushStep(env, readSections, now, health); } catch (err) { status.push = `problem: ${String((err && err.message) || err).slice(0, 160)}`; }
   // The status is saved only when it changes; a separate heartbeat is saved every fifteen minutes.
   const before = await readJson(env, 'status', null);
   if (JSON.stringify(before && before.status) !== JSON.stringify(status)) {
@@ -941,7 +1340,7 @@ export async function sync(env) {
 // ---------- requests from the app ----------
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const allowed = String(env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
     const asked = request.headers.get('Origin');
@@ -953,7 +1352,7 @@ export default {
       const saved = await readJson(env, 'status', null);
       const push = await readJson(env, 'push', null);
       // How many phones have notifications on, and for what. No addresses.
-      const phones = { total: 0, news: 0, sunday: 0, praise: 0, cell: 0 };
+      const phones = { total: 0, news: 0, sunday: 0, praise: 0, cell: 0, admin: 0 };
       try {
         for (const entry of (await env.STORE.list({ prefix: 'sub:', limit: 1000 })).keys) {
           phones.total++;
@@ -978,12 +1377,29 @@ export default {
           waiting: (push.notices || []).filter((n) => !n.released).length,
           sending: push.batch ? { topics: push.batch.topics, sent: push.batch.sent } : null,
           last: push.last || null,
+          watch: push.watch && push.watch.badSince ? { failingSince: new Date(push.watch.badSince).toISOString(), leadersTold: push.watch.told } : null,
           recent: (push.notices || []).slice(0, 5).map((n) => ({ topic: n.topic, at: n.at, released: n.released, title: n.en.t })),
           ...(push.problem ? { problem: push.problem } : {}),
         } : null,
       }, 200, origin);
     }
     if (url.pathname === '/api/notices' || url.pathname.startsWith('/api/push/')) return pushRequest(request, env, url, origin);
+    if (url.pathname === '/api/event.ics') return calendarRequest(env, url);
+    if (url.pathname === '/api/hit') {
+      // One small note per visit, sent by the app as it is put away. Accepted from the app's own pages only.
+      if (request.method !== 'POST' || !origin) return json({ ok: false }, 403, origin);
+      const body = await readBody(request);
+      if (body) {
+        countVisit(body, Date.now());
+        // Saved a little later, so that a burst of visits becomes one write.
+        if (ctx && !tally.pending) {
+          tally.pending = true;
+          ctx.waitUntil(new Promise((done) => setTimeout(done, 15000)).then(() => { tally.pending = false; return saveTally(env); }).catch(() => { tally.pending = false; }));
+        } else if (!ctx) await saveTally(env);
+      }
+      return new Response(null, { status: 204, headers: corsHeaders(origin) });
+    }
+    if (url.pathname === '/api/stats') return json(await readStats(env, Date.now()), 200, origin);
     if (url.pathname === '/api/ai-notes') {
       const saved = await readJson(env, 'ai', {});
       const entries = Object.entries(saved).filter(([id]) => !id.startsWith('_'));
