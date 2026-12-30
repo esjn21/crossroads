@@ -1,7 +1,5 @@
 {
-  "ok": false,
-  "tried": [
-    "live: HTTP 503",
-    "uploads: HTTP 503"
-  ]
+  "ok": true,
+  "source": "live",
+  "tried": []
 }
